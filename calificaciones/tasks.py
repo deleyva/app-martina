@@ -4,7 +4,7 @@
 720p, h264, `faststart` para que el navegador empiece a reproducir sin bajarlo
 entero. El original se borra al terminar, que un minuto de vídeo de móvil son
 100 MB. Una grabación de grupo (fase 62·2) es UN fichero que comparten hasta
-tres evidencias: se comprime una vez y todas pasan a apuntar al mismo MP4.
+cinco evidencias: se comprime una vez y todas pasan a apuntar al mismo MP4.
 
 **Foto (fase 84).** El folio enderezado, como fotocopia en color y en WebP
 (`documento.py`). El original se borra solo después de guardar el WebP: si
@@ -92,7 +92,11 @@ def procesar_foto(evidencia_id):
     almacen = evidencia.archivo.storage
     # Todo se escribe solo si la fila sigue apuntando a ESTE original: si la
     # borraron o la procesó otra pasada mientras tanto, no se pisa nada.
-    esta = Evidencia.objects.filter(pk=evidencia.pk, archivo=original)
+    # Con ella van las de su foto de grupo (evaluar en clase), que comparten el
+    # fichero: una sola fotocopia para todas.
+    esta = (Evidencia.objects.filter(pk=evidencia.pk) | evidencia.hermanas()).filter(
+        tipo=Evidencia.FOTO, archivo=original
+    )
     esta.update(estado=Evidencia.PROCESANDO)
     webp_guardado = ""
     try:

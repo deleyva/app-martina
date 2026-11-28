@@ -203,7 +203,8 @@ def evaluar_guardar(request, pk):
 @user_passes_test(es_profesor)
 @require_POST
 def evaluar_grabacion(request, pk):
-    """La grabación de un grupo de 1 a 5 alumnos: `alumnos` (repetido), `tipo`, `archivo`.
+    """La grabación, la foto o el comentario de un grupo de 1 a 5 alumnos:
+    `alumnos` (repetido), `tipo` (audio, video, foto o texto), `archivo` y `comentario`.
 
     Se sube UNA vez y queda como evidencia de cada alumno del grupo en la
     columna del instrumento (fase 62·1).
@@ -212,10 +213,12 @@ def evaluar_grabacion(request, pk):
 
     item, group = _elemento(request, pk)
     instrumento = _instrumento_de(item, group)
+    tipo = request.POST.get("tipo", "")
     fichero = request.FILES.get("archivo")
-    if fichero is None:
+    # Un comentario solo (`tipo=texto`) no trae fichero.
+    if fichero is None and tipo != "texto":
         return _error("Falta el archivo")
-    if fichero.size > TAMANO_MAXIMO:
+    if fichero is not None and fichero.size > TAMANO_MAXIMO:
         return _error("Archivo demasiado grande (máximo 50 MB)")
     ids = [x for x in request.POST.getlist("alumnos") if str(x).isdigit()]
     alumnos = list(get_user_model().objects.filter(pk__in=ids))
@@ -231,9 +234,10 @@ def evaluar_grabacion(request, pk):
             instrumento=instrumento,
             alumnos=alumnos,
             fichero=fichero,
-            tipo=request.POST.get("tipo", ""),
+            tipo=tipo,
             user=request.user,
             grabacion=grabacion,
+            comentario=request.POST.get("comentario", ""),
         )
     except ValueError as error:
         return _error(str(error))

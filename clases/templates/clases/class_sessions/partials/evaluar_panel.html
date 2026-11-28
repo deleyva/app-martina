@@ -12,6 +12,12 @@
   «Guardar». La nota cae en la columna del instrumento de cada uno; la
   grabación, como evidencia de cada uno (`evaluar_grabacion`).
 
+  Desde el 2026-11-28 la evidencia puede ser también una FOTO (la cámara se
+  abre en la franja y se dispara con un botón) y llevar un COMENTARIO común,
+  escrito una vez para todo el grupo. La foto es un solo fichero para todos,
+  como la grabación; el comentario queda en la ficha de cada uno como nota de
+  texto. Con «Puntuar sin grabar», el comentario se guarda solo.
+
   El estado vive por elemento de la sesión (`porElemento`): cerrar la franja
   y volver a abrirla no pierde un grupo a medio puntuar.
 
@@ -49,6 +55,9 @@
   #panel-evaluar .ev-alumno:disabled { opacity: 0.25; cursor: default; }
   #panel-evaluar .ev-grabando { color: #f87171; font-weight: 700; font-variant-numeric: tabular-nums; }
   #panel-evaluar video.ev-vista { width: 140px; border-radius: 6px; background: #000; vertical-align: middle; }
+  /* Para encuadrar una foto hace falta ver más que para saber que se graba. */
+  #panel-evaluar video.ev-vista.ev-vista-foto { width: 300px; }
+  #panel-evaluar input.ev-comun { flex: 1 1 100%; }
   #panel-evaluar .ev-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid rgba(255,255,255,0.08); }
   #panel-evaluar .ev-nombre { font-weight: 700; min-width: 110px; }
   #panel-evaluar .ev-apartado { display: inline-flex; align-items: center; gap: 2px; }
@@ -162,7 +171,7 @@
     var it = item();
     btn.hidden = !(it && it.instrumento);
     if (it && it.instrumento) {
-      btn.setAttribute('data-ayuda', 'Evaluar «' + it.instrumento.nombre + '» (E). Hasta cinco alumnos a la vez: graba mientras leen y al parar puntúa a cada uno.');
+      btn.setAttribute('data-ayuda', 'Evaluar «' + it.instrumento.nombre + '» (E). Hasta cinco alumnos a la vez: graba mientras leen o haz una foto, y puntúa a cada uno.');
     }
   };
 
@@ -173,6 +182,14 @@
   function pararLoQueGrabe(estado) {
     if (estado && estado.grab && estado.grab.preparando) estado.grab.cancelado = true;
     if (estado && estado.grab && estado.grab.recorder && estado.grab.recorder.state === 'recording') estado.grab.recorder.stop();
+    // La cámara abierta para una foto no graba nada: se apaga y ya.
+    if (estado && estado.grab && estado.grab.tipo === 'foto' && estado.grab.stream) soltarCamara(estado);
+  }
+  function soltarCamara(estado) {
+    var g = estado.grab;
+    if (!g) return;
+    if (g.stream) g.stream.getTracks().forEach(function (t) { t.stop(); });
+    estado.grab = null;
   }
 
   window.abrirEvaluar = function () {
@@ -189,7 +206,7 @@
       return;
     }
     ev = porElemento[it.pk] = {
-      pk: it.pk, datos: null, fase: 'elegir', grupo: [], saltados: [], filas: {}, lista: false, grab: null, ronda: 0
+      pk: it.pk, datos: null, fase: 'elegir', grupo: [], saltados: [], filas: {}, lista: false, grab: null, ronda: 0, comun: ''
     };
     document.getElementById('ev-cuerpo').innerHTML = '<div class="ev-nota">Cargando…</div>';
     var mio = ev;
@@ -278,7 +295,11 @@
     h += '<div class="ev-linea">';
     var g = ev.grab;
     if (g && g.preparando) {
-      h += '<span class="ev-nota">Abriendo ' + (g.tipo === 'video' ? 'la cámara' : 'el micrófono') + '…</span>';
+      h += '<span class="ev-nota">Abriendo ' + (g.tipo === 'audio' ? 'el micrófono' : 'la cámara') + '…</span>';
+    } else if (g && g.tipo === 'foto') {
+      h += '<video class="ev-vista ev-vista-foto" id="ev-vista" muted playsinline autoplay></video>' +
+           '<button type="button" class="ev-btn ev-primario" onclick="evDisparar()">📷 Hacer la foto</button>' +
+           '<button type="button" class="ev-btn" onclick="evCancelarFoto()">Cancelar</button>';
     } else if (g) {
       h += '<span class="ev-grabando">● ' + reloj(g.segundos) + '</span>' +
            '<button type="button" class="ev-btn ev-primario" onclick="evParar()">■ Parar y puntuar</button>';
@@ -287,9 +308,13 @@
       var vacio = ev.grupo.length && !enRiesgo(ev.pk).length ? '' : 'disabled';
       h += '<button type="button" class="ev-btn" onclick="evGrabar(\'audio\')" ' + vacio + '>🎤 Grabar audio</button>' +
            '<button type="button" class="ev-btn" onclick="evGrabar(\'video\')" ' + vacio + '>🎥 Grabar vídeo</button>' +
+           '<button type="button" class="ev-btn" onclick="evFoto()" ' + vacio + '>📷 Foto</button>' +
            '<button type="button" class="ev-btn" onclick="evPuntuar()" ' + vacio + '>Puntuar sin grabar</button>';
     }
     h += '</div>';
+    // Un comentario para todo el grupo: va con la foto o la grabación, o solo.
+    h += '<div class="ev-linea"><input class="ev-comentario ev-comun" id="ev-comun" maxlength="2000" ' +
+         'placeholder="Comentario para todos (opcional): queda en la ficha de cada uno" value="' + esc(ev.comun || '') + '"></div>';
     return h;
   }
 
@@ -298,12 +323,12 @@
   // 2026-10-04). Salen todas, también las de otros elementos o de otro día.
   function pintarPendiente() {
     return pendientes.map(function (p) {
-      var quien = esc(p.g.nombres.join(', ')) + ' ' + (p.g.tipo === 'video' ? '🎥' : '🎤');
-      if (p.guardando) return '<div class="ev-linea ev-nota">Guardando la grabación de ' + quien + '…</div>';
-      if (p.subiendo) return '<div class="ev-linea ev-nota">Subiendo la grabación de ' + quien + '…</div>';
-      var h = '<div class="ev-linea ev-error">No se ha podido subir la grabación de ' + quien + (p.error ? ': ' + esc(p.error) : '') + '. ' +
+      var c = cosa(p.g), quien = esc(p.g.nombres.join(', ')) + ' ' + c.icono;
+      if (p.guardando) return '<div class="ev-linea ev-nota">Guardando ' + c.la + ' de ' + quien + '…</div>';
+      if (p.subiendo) return '<div class="ev-linea ev-nota">Subiendo ' + c.la + ' de ' + quien + '…</div>';
+      var h = '<div class="ev-linea ev-error">No se ha podido subir ' + c.la + ' de ' + quien + (p.error ? ': ' + esc(p.error) : '') + '. ' +
               (p.local
-                ? '<span class="ev-nota">Está guardada en este navegador y se subirá sola.</span>'
+                ? '<span class="ev-nota">Está a salvo en este navegador y se subirá sola.</span>'
                 : 'No se ha podido guardar en este navegador: no cierres esta pestaña.') +
               '<button type="button" class="ev-btn" onclick="evReintentar(\'' + p.g.clave + '\')">Reintentar ahora</button>';
       // Un error del servidor que no se arregla reintentando (400) deja tirarla,
@@ -317,6 +342,20 @@
     }).join('');
   }
 
+  // Cómo se llama lo que se sube, según su tipo. Lo que no tiene tipo conocido
+  // (guardado por una versión anterior) es una grabación.
+  function cosa(g) {
+    if (g.tipo === 'foto') return { icono: '📷', la: 'la foto', hecha: 'Foto guardada' };
+    if (g.tipo === 'texto') return { icono: '✏️', la: 'el comentario', hecha: 'Comentario guardado' };
+    return { icono: g.tipo === 'video' ? '🎥' : '🎤', la: 'la grabación', hecha: 'Grabación guardada' };
+  }
+  function nombresDe(estado) {
+    return estado.grupo.map(function (id) {
+      var a = estado.datos.alumnos.find(function (x) { return x.id === id; });
+      return a ? a.nombre : String(id);
+    });
+  }
+
   window.evDescartar = function (clave, seguro) {
     var p = buscar(clave);
     if (!p || p.subiendo || p.guardando) return;
@@ -328,6 +367,7 @@
 
   function pintarPuntuar() {
     var h = pintarPendiente();
+    if (ev.comun) h += '<div class="ev-linea ev-nota">✏️ Comentario para todos: ' + esc(ev.comun) + '</div>';
     ev.grupo.forEach(function (id) {
       var a = alumnoDe(id) || { id: id, nombre: 'Alumno ' + id, letra: '', puntos: [], comentario: '' }, f = fila(id);
       if (f.guardada) {
@@ -358,7 +398,9 @@
   }
 
   function recogerComentarios() {
-    document.querySelectorAll('#panel-evaluar input.ev-comentario').forEach(function (i) {
+    var comun = document.getElementById('ev-comun');
+    if (comun && ev) ev.comun = comun.value;
+    document.querySelectorAll('#panel-evaluar input.ev-comentario[data-alumno]').forEach(function (i) {
       var id = +i.getAttribute('data-alumno');
       if (ev && ev.filas[id]) ev.filas[id].comentario = i.value;
     });
@@ -406,7 +448,20 @@
   };
 
   // ── Puntuar ──
-  window.evPuntuar = function () { if (ev.grupo.length && !ev.grab) { ev.fase = 'puntuar'; pintar(); } };
+  window.evPuntuar = function () {
+    if (!ev.grupo.length || ev.grab) return;
+    recogerComentarios();
+    ev.comun = (ev.comun || '').trim();
+    ev.fase = 'puntuar';
+    // Sin grabación ni foto, el comentario común se guarda solo.
+    if (ev.comun) {
+      apartar({
+        clave: nuevaClave(), usuario: USUARIO, pk: ev.pk, tipo: 'texto', mime: '', blob: null, creada: Date.now(),
+        comentario: ev.comun, alumnos: ev.grupo.slice(), nombres: nombresDe(ev)
+      });
+    }
+    pintar();
+  };
 
   window.evPunto = function (id, i, v) {
     recogerComentarios();
@@ -459,7 +514,7 @@
         : 'Antes, reintenta subir la grabación: no está guardada en este navegador', 4000);
       return;
     }
-    ev.fase = 'elegir'; ev.grupo = []; ev.filas = {}; ev.ronda += 1;
+    ev.fase = 'elegir'; ev.grupo = []; ev.filas = {}; ev.ronda += 1; ev.comun = '';
     pintar();
   };
 
@@ -467,7 +522,10 @@
   function elegirTipo(candidatos) {
     return candidatos.find(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); }) || '';
   }
-  function extensionDe(tipo) { return tipo.indexOf('mp4') >= 0 ? 'mp4' : tipo.indexOf('ogg') >= 0 ? 'ogg' : 'webm'; }
+  function extensionDe(tipo) {
+    if (tipo.indexOf('jpeg') >= 0) return 'jpg';
+    return tipo.indexOf('mp4') >= 0 ? 'mp4' : tipo.indexOf('ogg') >= 0 ? 'ogg' : 'webm';
+  }
 
   window.evGrabar = function (tipo) {
     if (!ev.grupo.length || ev.grab) return;
@@ -478,6 +536,7 @@
     }
     // `mio`: el elemento en el que empezó la grabación. Todo lo de esta
     // grabación apunta a él, aunque entretanto se abra otro elemento.
+    recogerComentarios();
     var mio = ev, grab = { tipo: tipo, preparando: true, segundos: 0 };
     mio.grab = grab;
     pintar();
@@ -512,20 +571,24 @@
         if (mio.grab === grab) mio.grab = null;
         var real = recorder.mimeType || mime || (tipo === 'video' ? 'video/webm' : 'audio/webm');
         var blob = new Blob(trozos, { type: real });
+        if (ev === mio) recogerComentarios();
+        mio.comun = (mio.comun || '').trim();
         mio.fase = 'puntuar';
         if (!blob.size) {
           // Nada que subir: se puntúa igual, pero se dice que no hay grabación.
           avisar('La grabación ha salido vacía: no se guarda ninguna', 6000);
+          if (mio.comun) {
+            apartar({
+              clave: nuevaClave(), usuario: USUARIO, pk: mio.pk, tipo: 'texto', mime: '', blob: null, creada: Date.now(),
+              comentario: mio.comun, alumnos: mio.grupo.slice(), nombres: nombresDe(mio)
+            });
+          }
         } else {
           // El grupo que cuenta es el de AL PARAR: se puede sumar a alguien
           // mientras se graba.
           apartar({
             clave: nuevaClave(), usuario: USUARIO, pk: mio.pk, tipo: tipo, mime: real, blob: blob, creada: Date.now(),
-            alumnos: mio.grupo.slice(),
-            nombres: mio.grupo.map(function (id) {
-              var a = mio.datos.alumnos.find(function (x) { return x.id === id; });
-              return a ? a.nombre : String(id);
-            })
+            comentario: mio.comun, alumnos: mio.grupo.slice(), nombres: nombresDe(mio)
           });
         }
         if (ev === mio) pintar();
@@ -545,6 +608,75 @@
       if (ev === mio) pintar();
       avisar((tipo === 'video' ? '🎥 ' : '🎤 ') + 'No he podido usar ' + (tipo === 'video' ? 'la cámara' : 'el micrófono') + ' (' + (e && e.name || 'error') + ')', 5000);
     });
+  };
+
+  // ── La foto: una, para todo el grupo ──
+  // La cámara se abre en la franja, como al grabar vídeo, y se dispara con un
+  // botón. Así funciona igual en el portátil que en la tableta: un
+  // `<input type="file" capture>` en un portátil solo abre el selector de ficheros.
+  window.evFoto = function () {
+    if (!ev.grupo.length || ev.grab) return;
+    if (enRiesgo(ev.pk).length) { avisar('Hay algo sin subir que no está guardado en este navegador: reintenta o descártalo antes', 4000); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      avisar('Este navegador no puede usar la cámara aquí', 4000);
+      return;
+    }
+    recogerComentarios();
+    var mio = ev, grab = { tipo: 'foto', preparando: true };
+    mio.grab = grab;
+    pintar();
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false
+    }).then(function (stream) {
+      if (grab.cancelado || mio.grab !== grab || ev !== mio || !evaluarAbierto()) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        if (mio.grab === grab) mio.grab = null;
+        if (ev === mio) pintar();
+        return;
+      }
+      grab.preparando = false;
+      grab.stream = stream;
+      pintar();
+    }).catch(function (e) {
+      if (mio.grab === grab) mio.grab = null;
+      if (ev === mio) pintar();
+      avisar('📷 No he podido usar la cámara (' + (e && e.name || 'error') + ')', 5000);
+    });
+  };
+
+  window.evCancelarFoto = function () {
+    if (!ev.grab || ev.grab.tipo !== 'foto') return;
+    ev.grab.cancelado = true;
+    soltarCamara(ev);
+    pintar();
+  };
+
+  window.evDisparar = function () {
+    var mio = ev, grab = ev.grab, v = document.getElementById('ev-vista');
+    if (!grab || grab.tipo !== 'foto' || grab.disparando) return;
+    if (!v || !v.videoWidth) { avisar('La cámara aún no está lista'); return; }
+    grab.disparando = true;
+    var lienzo = document.createElement('canvas');
+    lienzo.width = v.videoWidth; lienzo.height = v.videoHeight;
+    lienzo.getContext('2d').drawImage(v, 0, 0);
+    recogerComentarios();
+    lienzo.toBlob(function (blob) {
+      if (mio.grab !== grab) return;  // se cerró la franja mientras tanto
+      if (!blob || !blob.size) {
+        grab.disparando = false;
+        avisar('La foto ha salido vacía: prueba otra vez', 5000);
+        return;
+      }
+      soltarCamara(mio);
+      mio.comun = (mio.comun || '').trim();
+      mio.fase = 'puntuar';
+      // Como la grabación: el grupo que cuenta es el del momento de disparar.
+      apartar({
+        clave: nuevaClave(), usuario: USUARIO, pk: mio.pk, tipo: 'foto', mime: 'image/jpeg', blob: blob, creada: Date.now(),
+        comentario: mio.comun, alumnos: mio.grupo.slice(), nombres: nombresDe(mio)
+      });
+      if (ev === mio) pintar();
+    }, 'image/jpeg', 0.9);
   };
 
   window.evParar = function () {
@@ -588,8 +720,10 @@
     g.alumnos.forEach(function (id) { fd.append('alumnos', id); });
     fd.append('tipo', g.tipo);
     fd.append('grabacion', g.clave);
-    fd.append('archivo', new File([g.blob], 'clase-' + g.creada + '.' + extensionDe(g.mime), { type: g.mime }));
-    if (aMano) avisar('Subiendo la grabación…', 8000);
+    if (g.comentario) fd.append('comentario', g.comentario);
+    if (g.blob) fd.append('archivo', new File([g.blob], 'clase-' + g.creada + '.' + extensionDe(g.mime), { type: g.mime }));
+    var c = cosa(g);
+    if (aMano && g.blob) avisar('Subiendo ' + c.la + '…', 8000);
     function enviar() {
       return fetch(url(URL_GRABACION, g.pk), {
         method: 'POST', credentials: 'same-origin',
@@ -605,7 +739,8 @@
       p.subiendo = false;
       if (j === 'ocupada') { p.siguiente = Date.now() + 60000; pintar(); return; }
       quitar(p);
-      avisar((g.tipo === 'video' ? '🎥' : '🎤') + ' Grabación guardada para ' + j.evidencias.length + ' alumno(s)');
+      avisar(c.icono + ' ' + c.hecha + ' para ' + g.alumnos.length + ' alumno(s)' +
+             (g.comentario && g.tipo !== 'texto' ? ', con su comentario' : ''));
       pintar();
     }).catch(function (e) {
       p.subiendo = false;
@@ -614,7 +749,7 @@
       // Cada reintento solo espera el doble que el anterior, hasta 15 minutos:
       // un vídeo de 45 MB subiéndose cada minuto taparía la wifi del aula.
       p.siguiente = Date.now() + Math.min(60000 * Math.pow(2, p.intentos - 1), 15 * 60000);
-      if (aMano) avisar('No se ha podido subir la grabación: ' + e.message, 6000);
+      if (aMano) avisar('No se ha podido subir ' + c.la + ': ' + e.message, 6000);
       pintar();
     });
   }

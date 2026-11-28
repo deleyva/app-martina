@@ -657,7 +657,7 @@ def test_la_grabacion_de_grupo_tiene_limites(group, profesor, alumnos, lectura, 
         (alumnos + mas, "audio", "entre 1 y 5"),
         ([alumnos[0], alumnos[0]], "audio", "repetido"),
         ([alumnos[0], UserFactory()], "audio", "no es de este grupo"),
-        ([alumnos[0]], "foto", "audio o vídeo"),
+        ([alumnos[0]], "archivo", "audio, vídeo, foto o un comentario"),
     ]
     for lista, tipo, mensaje in casos:
         with pytest.raises(ValueError, match=mensaje):
@@ -773,3 +773,136 @@ def test_la_pantalla_no_se_apaga_en_la_app(client, profesor, group, plan, elemen
         html = client.get(url).content.decode()
         assert html.count("js/pantalla_encendida.js") == 1, url
         assert html.index("pantalla_encendida.js") < html.index("</head>"), url
+
+
+# =============================================================================
+# 2026-11-28 · la foto de grupo y el comentario común
+# =============================================================================
+
+
+def _foto(nombre="clase-1.jpg"):
+    """Un JPEG de verdad, con dibujo: la fotocopia rechaza lo que sale liso."""
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (800, 600), (40, 90, 160))
+    lapiz = ImageDraw.Draw(img)
+    for i in range(0, 800, 40):
+        lapiz.rectangle([i, (i * 3) % 500, i + 25, (i * 3) % 500 + 80], fill=(250 - i % 200, 200, i % 255))
+    salida = BytesIO()
+    img.save(salida, "JPEG", quality=90)
+    return SimpleUploadedFile(nombre, salida.getvalue(), content_type="image/jpeg")
+
+
+def test_una_foto_para_el_grupo_es_un_solo_fichero_y_una_sola_fotocopia(settings, group, profesor, alumnos, lectura):
+    """La misma foto para los tres: un fichero al subir y un solo WebP al procesar."""
+    from calificaciones.tasks import procesar_foto
+
+    creadas = evaluar.guardar_grabacion(
+        group=group, instrumento=lectura, alumnos=alumnos, fichero=_foto(), tipo="foto", user=profesor
+    )
+    assert [e.alumno_id for e in creadas] == [a.pk for a in alumnos]
+    assert all(e.tipo == "foto" and e.estado == Evidencia.PENDIENTE for e in creadas)
+    assert len({e.archivo.name for e in creadas}) == 1 and len({e.grabacion for e in creadas}) == 1
+    assert len(_ficheros_en_disco(settings)) == 1
+
+    # La tarea se lanza para UNA y deja listas las tres, con el mismo WebP.
+    procesar_foto.call_local(creadas[0].pk)
+    fotos = list(Evidencia.objects.filter(tipo="foto").order_by("pk"))
+    assert [e.estado for e in fotos] == [Evidencia.LISTO] * 3, fotos[0].error
+    assert all(not e.archivo and e.tipo_mime == "image/webp" for e in fotos)
+    assert len({e.archivo_comprimido.name for e in fotos}) == 1
+    en_disco = _ficheros_en_disco(settings)
+    assert len(en_disco) == 1 and en_disco[0].endswith(".webp")
+
+    # Si `rescatar_fotos` reencola otra del grupo, no hace nada ni deja restos.
+    procesar_foto.call_local(creadas[1].pk)
+    assert _ficheros_en_disco(settings) == en_disco
+
+    # Borrar la de un alumno no deja a los otros sin foto; la última se la lleva.
+    fotos[0].delete()
+    assert _ficheros_en_disco(settings) == en_disco
+    fotos[1].delete()
+    fotos[2].delete()
+    assert _ficheros_en_disco(settings) == []
+
+
+def test_la_foto_de_grupo_se_encola_una_vez_al_confirmar(
+    group, profesor, alumnos, lectura, django_capture_on_commit_callbacks
+):
+    with mock.patch("calificaciones.tasks.procesar_foto") as tarea:
+        with django_capture_on_commit_callbacks(execute=True):
+            creadas = evaluar.guardar_grabacion(
+                group=group, instrumento=lectura, alumnos=alumnos, fichero=_foto(), tipo="foto", user=profesor
+            )
+    tarea.assert_called_once_with(creadas[0].pk)
+
+
+def test_el_comentario_comun_queda_en_la_ficha_de_cada_uno(settings, group, profesor, alumnos, lectura):
+    """Con la grabación va un comentario: una evidencia de texto por alumno, sin fichero."""
+    creadas = evaluar.guardar_grabacion(
+        group=group, instrumento=lectura, alumnos=alumnos, fichero=_audio(), tipo="audio", user=profesor,
+        comentario="  Entran a tiempo; falta matiz.  ",
+    )
+    assert [e.tipo for e in creadas] == ["audio"] * 3 + ["texto"] * 3
+    textos = [e for e in creadas if e.tipo == "texto"]
+    assert [e.alumno_id for e in textos] == [a.pk for a in alumnos]
+    assert {e.texto for e in textos} == {"Entran a tiempo; falta matiz."}
+    assert all(not e.archivo and e.estado == Evidencia.LISTO for e in textos)
+    assert len({e.grabacion for e in creadas}) == 1
+    assert len(_ficheros_en_disco(settings)) == 1
+
+    # Borrar el comentario de un alumno no toca la grabación de nadie.
+    textos[0].delete()
+    assert len(_ficheros_en_disco(settings)) == 1
+
+
+def test_un_comentario_solo_sin_fichero(settings, group, profesor, alumnos, lectura):
+    """«Puntuar sin grabar» con comentario: solo las evidencias de texto."""
+    creadas = evaluar.guardar_grabacion(
+        group=group, instrumento=lectura, alumnos=alumnos[:2], fichero=None, tipo="texto", user=profesor,
+        comentario="Han improvisado sobre el patrón.",
+    )
+    assert [(e.tipo, e.texto) for e in creadas] == [("texto", "Han improvisado sobre el patrón.")] * 2
+    assert _ficheros_en_disco(settings) == []
+    with pytest.raises(ValueError, match="Falta el comentario"):
+        evaluar.guardar_grabacion(
+            group=group, instrumento=lectura, alumnos=alumnos, fichero=None, tipo="texto", user=profesor, comentario=" "
+        )
+    with pytest.raises(ValueError, match="Falta el archivo"):
+        evaluar.guardar_grabacion(
+            group=group, instrumento=lectura, alumnos=alumnos, fichero=None, tipo="foto", user=profesor
+        )
+
+
+def test_el_reintento_con_la_misma_clave_no_repite_foto_ni_comentario(group, profesor, alumnos, lectura):
+    import uuid
+
+    clave = uuid.uuid4()
+    datos = dict(group=group, instrumento=lectura, alumnos=alumnos, tipo="foto", user=profesor, grabacion=clave, comentario="Mural")
+    primera = evaluar.guardar_grabacion(fichero=_foto(), **datos)
+    segunda = evaluar.guardar_grabacion(fichero=_foto(), **datos)
+    assert sorted(e.pk for e in primera) == sorted(e.pk for e in segunda)
+    assert Evidencia.objects.count() == 6
+
+
+def test_la_foto_y_el_comentario_por_http(client, profesor, alumnos, elemento):
+    """Por la misma puerta que usa la franja de la clase."""
+    url = reverse("clases:evaluar_grabacion", args=[elemento.pk])
+    client.force_login(profesor)
+    ids = [alumnos[0].pk, alumnos[1].pk]
+    with mock.patch("calificaciones.tasks.procesar_foto"):
+        r = client.post(url, {"alumnos": ids, "tipo": "foto", "archivo": _foto(), "comentario": "Cuaderno al día"})
+    assert r.status_code == 200, r.content
+    assert sorted((e["alumno"], e["tipo"]) for e in r.json()["evidencias"]) == sorted(
+        [(i, "foto") for i in ids] + [(i, "texto") for i in ids]
+    )
+
+    r = client.post(url, {"alumnos": ids, "tipo": "texto", "comentario": "Solo palabras"})
+    assert r.status_code == 200, r.content
+    assert [e["tipo"] for e in r.json()["evidencias"]] == ["texto", "texto"]
+
+    assert client.post(url, {"alumnos": ids, "tipo": "texto", "comentario": ""}).status_code == 400
+    assert client.post(url, {"alumnos": ids, "tipo": "foto"}).status_code == 400
+    assert client.post(url, {"alumnos": ids, "tipo": "foto", "archivo": _audio()}).status_code == 400

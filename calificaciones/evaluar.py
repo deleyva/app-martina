@@ -211,9 +211,21 @@ def evaluar(
 MAXIMO_POR_GRUPO = 5
 
 
+COMENTARIO_MAXIMO = 2000
+
+
 @transaction.atomic
-def guardar_grabacion(*, group, instrumento: Instrumento, alumnos, fichero, tipo: str, user, grabacion=None) -> list:
+def guardar_grabacion(
+    *, group, instrumento: Instrumento, alumnos, fichero, tipo: str, user, grabacion=None, comentario: str = ""
+) -> list:
     """Una grabación de un grupo de 1 a 5 alumnos, como evidencia de cada uno.
+
+    **Foto y comentario (2026-11-28, petición de Jesús).** `tipo` puede ser
+    también `foto`: la misma foto para todo el grupo, un solo fichero, que pasa
+    por la fotocopia (`procesar_foto`) una vez. `comentario` es un texto común:
+    queda como evidencia de texto de cada alumno, con la misma `grabacion`, al
+    lado de la foto o la grabación. Con `tipo="texto"` no hay fichero: solo el
+    comentario.
 
     Evaluar en grupo (fase 62·1): se graba UNA vez mientras leen los tres, y la
     grabación queda en la ficha de cada uno, en la columna del instrumento.
@@ -251,26 +263,34 @@ def guardar_grabacion(*, group, instrumento: Instrumento, alumnos, fichero, tipo
     del_grupo = set(alumnos_del_grupo(group).filter(pk__in=[a.pk for a in alumnos]).values_list("pk", flat=True))
     if len(del_grupo) != len(alumnos):
         raise ValueError("Algún alumno no es de este grupo")
-    if tipo not in (Evidencia.AUDIO, Evidencia.VIDEO):
-        raise ValueError("Solo se graba audio o vídeo")
-    clase = ficheros.clasificar(tipo, fichero.name)
-    if clase is None:
-        raise ValueError(f"Ese fichero no es de tipo «{tipo}»")
+    if tipo not in (Evidencia.AUDIO, Evidencia.VIDEO, Evidencia.FOTO, Evidencia.TEXTO):
+        raise ValueError("Solo se guarda audio, vídeo, foto o un comentario")
+    comentario = (comentario or "").strip()[:COMENTARIO_MAXIMO]
+    solo_texto = tipo == Evidencia.TEXTO
+    if solo_texto and not comentario:
+        raise ValueError("Falta el comentario")
+    if not solo_texto:
+        if fichero is None:
+            raise ValueError("Falta el archivo")
+        clase = ficheros.clasificar(tipo, fichero.name)
+        if clase is None:
+            raise ValueError(f"Ese fichero no es de tipo «{tipo}»")
     prueba = instrumento.prueba_para_evaluar()
     if prueba is None:
         raise ValueError("Este instrumento no tiene ninguna columna activa en el registro")
 
-    fichero.seek(0)
-    contenido = fichero.read()
-    # Una grabación vacía (el navegador no llegó a capturar nada) no es una
-    # evidencia: guardarla dejaba en la ficha un audio de 0 bytes que no suena
-    # (visto en el navegador, 2026-10-04).
-    if not contenido:
-        raise ValueError("La grabación ha llegado vacía")
-    nombre = Path(fichero.name).name[:255]
     grupo_id = grabacion or uuid.uuid4()
     creadas = []
-    for alumno in alumnos:
+    if not solo_texto:
+        fichero.seek(0)
+        contenido = fichero.read()
+        # Una grabación vacía (el navegador no llegó a capturar nada) no es una
+        # evidencia: guardarla dejaba en la ficha un audio de 0 bytes que no suena
+        # (visto en el navegador, 2026-10-04).
+        if not contenido:
+            raise ValueError("La grabación ha llegado vacía")
+        nombre = Path(fichero.name).name[:255]
+    for alumno in [] if solo_texto else alumnos:
         evidencia = Evidencia(
             prueba=prueba,
             alumno=alumno,
@@ -278,7 +298,7 @@ def guardar_grabacion(*, group, instrumento: Instrumento, alumnos, fichero, tipo
             nombre_original=nombre,
             tamano=len(contenido),
             tipo_mime=ficheros.tipo_de_contenido(clase, nombre) or "",
-            estado=Evidencia.PENDIENTE if clase == Evidencia.VIDEO else Evidencia.LISTO,
+            estado=Evidencia.PENDIENTE if clase in (Evidencia.VIDEO, Evidencia.FOTO) else Evidencia.LISTO,
             grabacion=grupo_id,
             created_by=user,
         )
@@ -291,10 +311,30 @@ def guardar_grabacion(*, group, instrumento: Instrumento, alumnos, fichero, tipo
         evidencia.save()
         creadas.append(evidencia)
 
-    if clase == Evidencia.VIDEO:
+    if not solo_texto and clase == Evidencia.VIDEO:
         from .tasks import comprimir_video
 
         # Una compresión para todo el grupo, tras confirmar: la tarea lee las
         # filas desde otro proceso.
         transaction.on_commit(lambda pk=creadas[0].pk: comprimir_video(pk))
+    elif not solo_texto and clase == Evidencia.FOTO:
+        from .tasks import procesar_foto
+
+        # Una fotocopia para todo el grupo. `robust`: si Redis no contesta, la
+        # foto ya está guardada y se sirve tal cual; `rescatar_fotos` la reencola.
+        transaction.on_commit(lambda pk=creadas[0].pk: procesar_foto(pk), robust=True)
+
+    # El comentario común, como evidencia de texto de cada uno: sin fichero.
+    if comentario:
+        for alumno in alumnos:
+            creadas.append(
+                Evidencia.objects.create(
+                    prueba=prueba,
+                    alumno=alumno,
+                    tipo=Evidencia.TEXTO,
+                    texto=comentario,
+                    grabacion=grupo_id,
+                    created_by=user,
+                )
+            )
     return creadas
