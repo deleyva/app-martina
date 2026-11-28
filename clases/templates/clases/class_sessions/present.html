@@ -2344,9 +2344,12 @@
     }
     {% endif %}
 
+    // `details`, `audio` y `video` también: «Ver solución» de una ficha de
+    // audición cae en la zona de paso de la izquierda, y el clic pasaba al
+    // elemento anterior en vez de desplegarla.
     function esControl(el) {
         return !!(el && el.closest &&
-            el.closest('button, a, input, select, textarea, label, [role="button"], #study-flyout, #lienzo, #panel-evaluar, #panel-lista, #panel-banda, #marcas-alumno'));
+            el.closest('button, a, input, select, textarea, label, details, audio, video, [role="button"], #study-flyout, #lienzo, #panel-evaluar, #panel-lista, #panel-banda, #marcas-alumno'));
     }
 
     document.addEventListener('click', function(e) {

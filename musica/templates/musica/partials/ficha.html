@@ -214,6 +214,14 @@ plantilla de siempre.
 /* En el proyector se lee desde el fondo del aula. */
 .fa-clase { font-size: 1.25rem; }
 .fa-clase .fa-par { min-width: 4rem; height: 4rem; font-size: 1.6rem; }
+/* El test audiométrico, a todo lo ancho: los números se reparten la pantalla
+   y cada flecha de la solución cae debajo de su número. */
+.fa-clase .fa-pares, .fa-clase .fa-audiometrico .fa-flechas { display: flex; flex-wrap: wrap; gap: .75rem; }
+.fa-clase .fa-pares .fa-par, .fa-clase .fa-audiometrico .fa-flechas li { flex: 1 1 4rem; min-width: 4rem; }
+.fa-clase .fa-pares .fa-par { height: 6rem; font-size: 2.6rem; }
+.fa-clase .fa-audiometrico .fa-flechas { font-size: 3.5rem; line-height: 1.1; }
+.fa-clase .fa-audiometrico .fa-flechas li { display: flex; flex-direction: column; align-items: center; }
+.fa-clase .fa-audiometrico .fa-flechas span { font-size: .4em; margin: 0; }
 .fa-clase .fa-titulo { font-size: 1.6rem; }
 .fa-clase .fa-numero { min-width: 2.75rem; height: 2.75rem; font-size: 1.3rem; }
 .fa-clase .fa-flechas { font-size: 2rem; gap: .75rem 2rem; }
