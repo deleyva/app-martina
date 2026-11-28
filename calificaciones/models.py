@@ -601,7 +601,7 @@ class Evidencia(models.Model):
     estado = models.CharField(max_length=10, choices=ESTADOS, default=LISTO)
     error = models.TextField(blank=True)
     texto = models.TextField(blank=True)
-    # Las evidencias de UNA grabación de grupo (fase 62·2): hasta tres alumnos
+    # Las evidencias de UNA grabación de grupo (fase 62·2): hasta cinco alumnos
     # que leen a la vez y comparten el mismo fichero en disco, una sola copia
     # (petición de Jesús, 2026-10-04). Nulo = evidencia suelta, con su fichero.
     grabacion = models.UUIDField(null=True, blank=True, db_index=True)

@@ -6,8 +6,8 @@
   que leerlo el profesor y la primera fila, no el fondo de la clase (petición
   de Jesús, 2026-10-04).
 
-  El flujo es de GRUPO, de 1 a 3 alumnos: sale uno al azar; si le da vergüenza
-  se suma otro, y otro como mucho. Se graba una vez mientras leen, y al parar
+  El flujo es de GRUPO, de 1 a 5 alumnos: sale uno al azar; si le da vergüenza
+  se suma otro, y así hasta cinco. Se graba una vez mientras leen, y al parar
   salen las rúbricas de los del grupo, una fila por alumno, cada una con su
   «Guardar». La nota cae en la columna del instrumento de cada uno; la
   grabación, como evidencia de cada uno (`evaluar_grabacion`).
@@ -84,7 +84,9 @@
   var URL_AZAR = '{% url "clases:evaluar_azar" 0 %}';
   var URL_GUARDAR = '{% url "clases:evaluar_guardar" 0 %}';
   var URL_GRABACION = '{% url "clases:evaluar_grabacion" 0 %}';
-  var MAXIMO = 3;
+  // El mismo tope que `calificaciones.evaluar.MAXIMO_POR_GRUPO`: el servidor
+  // rechaza un grupo mayor.
+  var MAXIMO = 5;
   // El vídeo se para solo antes de los 50 MB que acepta el servidor, como en el
   // registro: mejor un corte que perder la grabación entera al subirla.
   var BITS_DE_VIDEO = 2500000;
@@ -160,7 +162,7 @@
     var it = item();
     btn.hidden = !(it && it.instrumento);
     if (it && it.instrumento) {
-      btn.setAttribute('data-ayuda', 'Evaluar «' + it.instrumento.nombre + '» (E). Hasta tres alumnos a la vez: graba mientras leen y al parar puntúa a cada uno.');
+      btn.setAttribute('data-ayuda', 'Evaluar «' + it.instrumento.nombre + '» (E). Hasta cinco alumnos a la vez: graba mientras leen y al parar puntúa a cada uno.');
     }
   };
 

@@ -206,12 +206,14 @@ def evaluar(
     return nota
 
 
-MAXIMO_POR_GRUPO = 3
+# Eran 3 hasta el 2026-11-28; Jesús pidió poder evaluar hasta 5 a la vez. El
+# panel de la clase (`evaluar_panel.html`, `MAXIMO`) lleva el mismo número.
+MAXIMO_POR_GRUPO = 5
 
 
 @transaction.atomic
 def guardar_grabacion(*, group, instrumento: Instrumento, alumnos, fichero, tipo: str, user, grabacion=None) -> list:
-    """Una grabación de un grupo de 1 a 3 alumnos, como evidencia de cada uno.
+    """Una grabación de un grupo de 1 a 5 alumnos, como evidencia de cada uno.
 
     Evaluar en grupo (fase 62·1): se graba UNA vez mientras leen los tres, y la
     grabación queda en la ficha de cada uno, en la columna del instrumento.

@@ -531,7 +531,7 @@ def test_una_peticion_mal_formada_da_400_y_no_500(client, profesor, alumnos, ele
 
 
 # =============================================================================
-# Fase 62·1 · evaluar en grupo de hasta tres, una sola grabación
+# Fase 62·1 · evaluar en grupo de hasta cinco (eran tres), una sola grabación
 # =============================================================================
 
 
@@ -642,12 +642,19 @@ def test_si_ffmpeg_falla_fallan_todas(group, profesor, alumnos, lectura):
 
 
 def test_la_grabacion_de_grupo_tiene_limites(group, profesor, alumnos, lectura, otro_group):
-    """C378 y C382: de 1 a 3, sin repetidos, del grupo, y solo audio o vídeo."""
-    cuarto = UserFactory()
-    Enrollment.objects.create(user=cuarto, group=group)
+    """C378 y C382: de 1 a 5, sin repetidos, del grupo, y solo audio o vídeo."""
+    mas = [UserFactory() for _ in range(3)]
+    for alumno in mas:
+        Enrollment.objects.create(user=alumno, group=group)
+    # Cinco entran (el tope subió de 3 a 5 el 2026-11-28); seis, no.
+    cinco = evaluar.guardar_grabacion(
+        group=group, instrumento=lectura, alumnos=alumnos + mas[:2], fichero=_audio(), tipo="audio", user=profesor
+    )
+    assert len(cinco) == 5
+    Evidencia.objects.all().delete()
     casos = [
-        ([], "audio", "entre 1 y 3"),
-        (alumnos + [cuarto], "audio", "entre 1 y 3"),
+        ([], "audio", "entre 1 y 5"),
+        (alumnos + mas, "audio", "entre 1 y 5"),
         ([alumnos[0], alumnos[0]], "audio", "repetido"),
         ([alumnos[0], UserFactory()], "audio", "no es de este grupo"),
         ([alumnos[0]], "foto", "audio o vídeo"),

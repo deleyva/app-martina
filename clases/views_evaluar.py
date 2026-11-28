@@ -203,7 +203,7 @@ def evaluar_guardar(request, pk):
 @user_passes_test(es_profesor)
 @require_POST
 def evaluar_grabacion(request, pk):
-    """La grabación de un grupo de 1 a 3 alumnos: `alumnos` (repetido), `tipo`, `archivo`.
+    """La grabación de un grupo de 1 a 5 alumnos: `alumnos` (repetido), `tipo`, `archivo`.
 
     Se sube UNA vez y queda como evidencia de cada alumno del grupo en la
     columna del instrumento (fase 62·1).
