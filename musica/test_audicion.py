@@ -262,7 +262,14 @@ class FichaTest(TestCase):
         self.assertEqual(bloque.block_type, "dictado_abc")
         self.assertEqual(bloque.value["tipo"], "ritmico")
         self.assertIn("clef=perc", bloque.value["abc"])
+        # Las plicas, hacia arriba: en su línea `V:`, justo debajo de la `K:`.
+        self.assertIn("stafflines=1\nV:1 stem=up\n", bloque.value["abc"])
         self.assertEqual(bloque.value["abc"].count("|"), 8)  # 8 compases
+        self.assertTrue(bloque.value["abc"].endswith("|]"))  # doble barra final
+        from musica.audicion import PLANTILLAS_ABC
+
+        for plantilla in PLANTILLAS_ABC.values():
+            self.assertTrue(plantilla.endswith("|]"))
         self.assertEqual((bloque.value["tempo"], bloque.value["repeticiones"], bloque.value["silencio"]), (60, 2, 10))
         self.assertTrue(bloque.value["cuenta_previa"])
 

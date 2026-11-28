@@ -126,6 +126,38 @@ describe("los rítmicos", () => {
     expect(Math.max(...notas.map((e) => e.dur))).toBeGreaterThan(2.5);
     expect(notas.find((e) => e.dur > 1.5 && e.dur < 2).dur).toBeGreaterThan(1.8);
   });
+
+  // La plantilla de los rítmicos lleva `V:1 stem=up` (musica/audicion.py).
+  test("la línea de las plicas hacia arriba no cambia lo que suena", () => {
+    const cabecera = "X:1\nM:4/4\nL:1/4\nK:C clef=perc stafflines=1\n";
+    const musica = "B B B B | B2 B2 | B B/B/ B B | B4 |\nB B B2 | B/B/ B B2 | B B B B | B4 |";
+    const sin = analizar(ABCJS, cabecera + musica);
+    // Tal cual la plantilla: con la línea `V:` y la doble barra final.
+    const con = analizar(ABCJS, cabecera + "V:1 stem=up\n" + musica + "]");
+    expect(con.compases).toBe(8);
+    expect(con.metrica).toEqual({ num: 4, den: 4 });
+    expect(con.notas.length).toBe(24);
+    expect(con.notas).toEqual(sin.notas);
+  });
+
+  test("con esa línea las plicas suben; sin ella, bajan", () => {
+    // abcjs lo apunta como un elemento `stem` al principio de la voz.
+    const plica = (abc) => {
+      const marca = ABCJS.parseOnly(abc)[0].lines[0].staff[0].voices[0].find((e) => e.el_type === "stem");
+      return marca ? marca.direction : null;
+    };
+    const cabecera = "X:1\nM:4/4\nL:1/4\nK:C clef=perc stafflines=1\n";
+    expect(plica(cabecera + "V:1 stem=up\nB B B B|")).toBe("up");
+    expect(plica(cabecera + "B B B B|")).toBeNull();
+    // Dentro de la línea `K:` no hace nada.
+    expect(plica("X:1\nM:4/4\nL:1/4\nK:C clef=perc stafflines=1 stem=up\nB B B B|")).toBeNull();
+  });
+
+  test("la doble barra final se escribe `|]` y no añade compases", () => {
+    const voz = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC D E F | G4 |]")[0].lines[0].staff[0].voices[0];
+    expect(voz[voz.length - 1].type).toBe("bar_thin_thick");
+    expect(analizar(ABCJS, "X:1\nM:4/4\nL:1/4\nK:C\nC D E F | G4 |]").compases).toBe(2);
+  });
 });
 
 describe("el MIDI", () => {

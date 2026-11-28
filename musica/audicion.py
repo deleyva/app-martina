@@ -134,17 +134,20 @@ def mover_ejercicio(request, page_id, bloque_id):
 
 # --- Dictados en ABC (fase 111, tramo 2) --------------------------------------
 
+# Las dos acaban en doble barra final (`|]`).
 PLANTILLAS_ABC = {
     "melodico": (
         "X:1\nM:4/4\nL:1/4\nK:C\n"
         "C D E F | G2 G2 | A G F E | D4 |\n"
-        "E F G A | G2 E2 | D E D C | C4 |"
+        "E F G A | G2 E2 | D E D C | C4 |]"
     ),
     # Una sola línea de pentagrama: lo que se escribe es el ritmo. Suena en do.
+    # `V:1 stem=up` sube las plicas: el si cae en la línea central y abcjs las
+    # bajaría. Tiene que ir en una línea `V:`; dentro de `K:` no hace nada.
     "ritmico": (
-        "X:1\nM:4/4\nL:1/4\nK:C clef=perc stafflines=1\n"
+        "X:1\nM:4/4\nL:1/4\nK:C clef=perc stafflines=1\nV:1 stem=up\n"
         "B B B B | B2 B2 | B B/B/ B B | B4 |\n"
-        "B B B2 | B/B/ B B2 | B B B B | B4 |"
+        "B B B2 | B/B/ B B2 | B B B B | B4 |]"
     ),
 }
 
