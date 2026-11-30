@@ -1395,5 +1395,50 @@ def cambiar_hoy(session, plaza, alumno_id, item=None):
     return cambio
 
 
+@transaction.atomic
+def fijar_en_la_cancion(session, plaza, alumno_id, item=None, autor=None):
+    """Pone a un alumno en una plaza VACÍA de la banda de la canción de `item` (fase 126).
+
+    No es un sustituto de hoy: escribe en el plan, como la rejilla (`poner`,
+    con 📌 y versión guardada), y la próxima clase con esa canción ya está ahí.
+    Solo para plazas sin titular; una plaza con titular se cubre para hoy con
+    `cambiar_hoy`. `alumno_id` None deja la plaza vacía en la canción.
+    """
+    from wagtail.models import Page
+
+    from clases.plano import faltan_en
+
+    banda = banda_de(session.group)
+    if banda is None:
+        raise ValidationError("Este grupo no tiene banda")
+    n = turno_de(banda, item)
+    if n is None:
+        raise ValidationError("La canción en pantalla no tiene turno de banda")
+    turno = banda.plan["turnos"][n - 1]
+    if not isinstance(plaza, int) or isinstance(plaza, bool) or not 0 <= plaza < len(turno["plazas"]):
+        raise ValidationError("Esa plaza no existe en este turno")
+    etiqueta = etiquetas_de_plazas(turno["plazas"])[plaza]
+    cancion = pagina_de(item)
+    titulo = Page.objects.filter(pk=cancion).values_list("title", flat=True).first() if cancion else ""
+    if alumno_id is None:
+        poner(banda, n, plaza, None, autor=autor, motivo=f"Desde la clase: «{titulo}», {etiqueta} vacía")
+        return None
+    if isinstance(alumno_id, bool) or not isinstance(alumno_id, int):
+        raise ValidationError("El alumno tiene que ser un id")
+    if turno["alumnos"][plaza] is not None:
+        raise ValidationError("Esa plaza ya tiene titular: para hoy, cámbialo; para siempre, en la rejilla")
+    if alumno_id not in {u.pk for u in alumnado(session.group)}:
+        raise ValidationError("Ese alumno no está matriculado en el grupo")
+    if alumno_id in faltan_en(session):
+        raise ValidationError("Ese alumno tiene falta hoy")
+    sustitutos = dict(session.cambios_de_banda.filter(turno=n).exclude(plaza=plaza).values_list("plaza", "alumno_id"))
+    if alumno_id in sustitutos.values():
+        raise ValidationError("Ese alumno ya toca otro puesto en esta canción")
+    poner(banda, n, plaza, alumno_id, autor=autor, motivo=f"Desde la clase: «{titulo}», {etiqueta}")
+    # Si alguien la cubría hoy, la plaza ya es de su titular.
+    CambioDeHoy.objects.filter(session=session, turno=n, plaza=plaza).delete()
+    return alumno_id
+
+
 def tiene_banda(group):
     return BandaDeGrupo.objects.filter(group=group).exists()

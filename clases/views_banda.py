@@ -318,9 +318,11 @@ def banda_hoy_resto(request, pk):
 @user_passes_test(es_profesor)
 @require_POST
 def banda_hoy_cambio(request, pk):
-    """Cuerpo JSON: {plaza, alumno, item}. `alumno` null devuelve la plaza a su
-    titular. `item` es el elemento en pantalla: su canción dice de qué turno es
-    la plaza (fase 122)."""
+    """Cuerpo JSON: {plaza, alumno, item[, en_la_cancion]}. `alumno` null devuelve
+    la plaza a su titular. `item` es el elemento en pantalla: su canción dice de
+    qué turno es la plaza (fase 122). Con `en_la_cancion` (fase 126) no es un
+    cambio de hoy: el alumno queda de titular de una plaza vacía en el plan, o
+    con `alumno` null la plaza se queda vacía en la canción."""
     session = _sesion_del_profesor(request, pk)
     try:
         cuerpo = json.loads(request.body or b"{}")
@@ -330,7 +332,10 @@ def banda_hoy_cambio(request, pk):
         if alumno is not None and (isinstance(alumno, bool) or not isinstance(alumno, int)):
             raise ValidationError("El alumno tiene que ser un id")
         item = _item_de(session, cuerpo.get("item"))
-        bandas.cambiar_hoy(session, cuerpo.get("plaza"), alumno, item)
+        if cuerpo.get("en_la_cancion") is True:
+            bandas.fijar_en_la_cancion(session, cuerpo.get("plaza"), alumno, item, autor=request.user)
+        else:
+            bandas.cambiar_hoy(session, cuerpo.get("plaza"), alumno, item)
     except ValueError:
         return JsonResponse({"errores": ["El cuerpo no es JSON"]}, status=422)
     except ValidationError as e:

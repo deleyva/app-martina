@@ -1415,3 +1415,127 @@ def test_la_hoja_dice_que_toca_cada_uno_sin_puesto(client, profesor, grupo, band
     assert f"<b>🎵 Xilófono:</b> {bandas.nombre_de(fuera_xilo)}, {bandas.nombre_de(rota_xilo)}." in html
     assert "<b>🪕 Ukelele:</b> " + bandas.nombre_de(fuera_uke) in html
     assert "los demás, ukelele, xilófono o coros" in html
+
+
+# === Fase 126 — cubrir los puestos de la banda desde la B (C913 a C915) ===
+
+
+def _cambio(client, hoy, cuerpo):
+    return client.post(reverse("clases:banda_hoy_cambio", args=[hoy.pk]), json.dumps(cuerpo), content_type="application/json")
+
+
+def test_una_plaza_vacia_cubierta_desde_la_b_queda_en_la_cancion(client, banda4, grupo4, siete, profesor):
+    pagina = _con_cancion(banda4, 3, "Levitating")
+    assert all(a is None for a in banda4.plan["turnos"][2]["alumnos"])
+    hoy = _sesion(grupo4, profesor, 0, cerrada=False)
+    item = _item(hoy, grupo4, pagina)
+    ana = siete[0].pk
+    versiones = BandaVersion.objects.filter(banda=banda4).count()
+
+    client.force_login(profesor)
+    r = _cambio(client, hoy, {"plaza": 0, "alumno": ana, "item": item.pk, "en_la_cancion": True})
+    assert r.status_code == 200, r.content
+    fila = r.json()["filas"][0]
+    assert (fila["titular"], fila["cambio"]) == (ana, None)
+    assert ana not in _columnas(r.json())["ukelele"] + _columnas(r.json())["xilofono"] + _columnas(r.json())["coros"]
+
+    banda4.refresh_from_db()
+    t3 = banda4.plan["turnos"][2]
+    assert t3["alumnos"][0] == ana and 0 in t3["fijadas"]
+    assert BandaVersion.objects.filter(banda=banda4).count() == versiones + 1
+    assert not CambioDeHoy.objects.exists()
+
+    # Otra clase, otro día, con la misma canción: sigue ahí.
+    otra = _sesion(grupo4, profesor, 7, cerrada=False)
+    assert bandas.banda_de_hoy(otra, _item(otra, grupo4, pagina))["filas"][0]["titular"] == ana
+
+
+def test_fijar_borra_el_sustituto_de_hoy_de_esa_plaza(banda4, grupo4, siete, profesor):
+    pagina = _con_cancion(banda4, 3, "Levitating")
+    hoy = _sesion(grupo4, profesor, 0, cerrada=False)
+    item = _item(hoy, grupo4, pagina)
+    bandas.cambiar_hoy(hoy, 0, siete[1].pk, item)
+    bandas.fijar_en_la_cancion(hoy, 0, siete[2].pk, item, autor=profesor)
+    assert not CambioDeHoy.objects.filter(session=hoy).exists()
+    fila = bandas.banda_de_hoy(hoy, item)["filas"][0]
+    assert (fila["titular"], fila["cambio"]) == (siete[2].pk, None)
+
+
+def test_una_plaza_con_titular_se_cubre_solo_para_hoy(client, banda4, grupo4, siete, profesor):
+    bandas.generar(banda4, autor=profesor, azar=random.Random(1))
+    pagina = _con_cancion(banda4, 1, "Cuarto")
+    hoy = _sesion(grupo4, profesor, 0, cerrada=False)
+    item = _item(hoy, grupo4, pagina)
+    t1 = banda4.plan["turnos"][0]
+    _falta(hoy, t1["alumnos"][1])
+    libre = _matricular(grupo4, 1, prefijo="NUEVO")[0].pk  # siete alumnos y siete plazas: todos tocan
+    plan_antes = json.dumps(banda4.plan, sort_keys=True)
+
+    client.force_login(profesor)
+    # Fijar en la canción una plaza con titular: no, aunque el titular falte.
+    r = _cambio(client, hoy, {"plaza": 1, "alumno": libre, "item": item.pk, "en_la_cancion": True})
+    assert r.status_code == 422 and "titular" in r.json()["errores"][0]
+    # Cubrirla para hoy, sí; y el plan no se mueve.
+    r = _cambio(client, hoy, {"plaza": 1, "alumno": libre, "item": item.pk})
+    assert r.status_code == 200 and r.json()["filas"][1]["cambio"] == libre
+    banda4.refresh_from_db()
+    assert json.dumps(banda4.plan, sort_keys=True) == plan_antes
+
+
+def test_fijar_en_la_cancion_rechaza_lo_que_no_puede_ser(banda4, grupo4, siete, profesor):
+    pagina = _con_cancion(banda4, 3, "Levitating")
+    hoy = _sesion(grupo4, profesor, 0, cerrada=False)
+    item = _item(hoy, grupo4, pagina)
+    _falta(hoy, siete[0].pk)
+    bandas.cambiar_hoy(hoy, 1, siete[1].pk, item)  # siete[1] cubre hoy la plaza 1
+    ajeno = UserFactory()
+    for alumno, texto in [
+        (siete[0].pk, "falta"),
+        (siete[1].pk, "ya toca"),
+        (ajeno.pk, "matriculado"),
+        (True, "id"),
+    ]:
+        with pytest.raises(ValidationError) as e:
+            bandas.fijar_en_la_cancion(hoy, 2, alumno, item)
+        assert texto in e.value.messages[0]
+    with pytest.raises(ValidationError):
+        bandas.fijar_en_la_cancion(hoy, 99, siete[2].pk, item)
+    with pytest.raises(ValidationError):
+        bandas.fijar_en_la_cancion(hoy, 2, siete[2].pk, None)  # sin canción en pantalla
+    banda4.refresh_from_db()
+    assert all(a is None for a in banda4.plan["turnos"][2]["alumnos"])
+
+
+def test_dejar_vacia_en_la_cancion_quita_al_titular(banda4, grupo4, siete, profesor):
+    pagina = _con_cancion(banda4, 3, "Levitating")
+    hoy = _sesion(grupo4, profesor, 0, cerrada=False)
+    item = _item(hoy, grupo4, pagina)
+    bandas.fijar_en_la_cancion(hoy, 4, siete[3].pk, item)
+    bandas.fijar_en_la_cancion(hoy, 4, None, item)
+    banda4.refresh_from_db()
+    assert banda4.plan["turnos"][2]["alumnos"][4] is None
+    assert 4 not in banda4.plan["turnos"][2]["fijadas"]
+
+
+def test_otro_profesor_no_fija_en_la_banda_ajena(client, banda4, grupo4, siete, profesor):
+    pagina = _con_cancion(banda4, 3, "Levitating")
+    hoy = _sesion(grupo4, profesor, 0, cerrada=False)
+    item = _item(hoy, grupo4, pagina)
+    otro = UserFactory(name="Otro profe")
+    _grupo("4-OTRO", otro)
+    client.force_login(otro)
+    r = _cambio(client, hoy, {"plaza": 0, "alumno": siete[0].pk, "item": item.pk, "en_la_cancion": True})
+    assert r.status_code == 404
+    banda4.refresh_from_db()
+    assert banda4.plan["turnos"][2]["alumnos"][0] is None
+
+
+def test_el_panel_hace_destino_las_filas_y_cubre_plazas_vacias():
+    """El JS: con un nombre elegido, las filas son destino; «lo cubres tú» lleva «elegir…»."""
+    from pathlib import Path
+
+    js = (Path(__file__).parent / "static" / "clases" / "banda_hoy.js").read_text(encoding="utf-8")
+    assert "tr.classList.add('destino')" in js
+    assert "enviar(f.plaza, alumnoElegido, !f.titular)" in js
+    assert "boton('elegir…', 'otro', function () { elegir(f); })" in js
+    assert "en_la_cancion: !!enLaCancion" in js

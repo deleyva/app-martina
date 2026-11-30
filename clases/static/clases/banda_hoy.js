@@ -10,6 +10,11 @@
  * Debajo (fase 117), los que hoy no tienen puesto, en tres columnas: ukelele,
  * xilófono y coros. Cada uno sale en lo que prefiere; tocar un nombre y luego
  * otra columna lo cambia para la canción que está en pantalla.
+ *
+ * Desde la fase 126 ese mismo nombre también puede ir a un puesto de la banda:
+ * con alguien elegido, las filas son destino. Una plaza vacía que se cubre
+ * desde aquí queda en la banda de la canción (`en_la_cancion`); una plaza
+ * con titular se cubre solo para hoy, como siempre.
  */
 (function () {
   var panel = document.getElementById('panel-banda');
@@ -18,6 +23,7 @@
   var eleccion = document.getElementById('banda-elegir');
   var datos = null;
   var elegido = null; // el alumno de «Los demás» que se está moviendo de columna
+  var datosDeLaEleccion = null; // con qué datos se abrió «¿Quién toca…?»
 
   // El elemento que está en pantalla: de él sale la canción. `playlist` y
   // `currentIndex` son de present.html.
@@ -75,13 +81,15 @@
       .catch(function () { aviso('No he podido traer la banda.'); });
   }
 
-  function enviar(plaza, alumno) {
+  // `enLaCancion`: la plaza se escribe en la banda de la canción, no solo hoy.
+  function enviar(plaza, alumno, enLaCancion) {
     cerrarEleccion();
+    elegido = null;
     fetch(panel.dataset.cambio, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': panel.dataset.csrf },
-      body: JSON.stringify({ plaza: plaza, alumno: alumno, item: itemActual() }),
+      body: JSON.stringify({ plaza: plaza, alumno: alumno, item: itemActual(), en_la_cancion: !!enLaCancion }),
     })
       .then(function (r) { return r.json().then(function (c) { return { ok: r.ok, c: c }; }); })
       .then(function (res) {
@@ -92,6 +100,21 @@
   }
 
   function cerrarEleccion() { eleccion.hidden = true; eleccion.innerHTML = ''; }
+
+  // Si hoy se ve la tabla de la banda (hay canción con turno).
+  function hayTabla() { return !!(datos && datos.hay_banda && !datos.sin_turno); }
+
+  // El nombre del alumno de «Los demás» que se está moviendo, o ''.
+  function nombreDelElegido() {
+    var r = datos && datos.resto;
+    var nombre = '';
+    if (r && elegido !== null) {
+      r.columnas.forEach(function (c) {
+        c.alumnos.forEach(function (a) { if (a.id === elegido) nombre = a.nombre; });
+      });
+    }
+    return nombre;
+  }
 
   function enviarResto(alumno, papel) {
     elegido = null;
@@ -121,18 +144,15 @@
     if (!r || !cuantos) { caja.hidden = true; return; }
     caja.hidden = false;
     var seApunta = r.item !== null;
-    var nombreElegido = '';
-    r.columnas.forEach(function (c) {
-      c.alumnos.forEach(function (a) { if (a.id === elegido) nombreElegido = a.nombre; });
-    });
+    var nombreElegido = nombreDelElegido();
     if (!nombreElegido) elegido = null;
     document.getElementById('banda-cancion').textContent = r.cancion ? 'en «' + r.cancion + '»' : '';
     volver.hidden = !r.cambiados;
     volver.onclick = function () { enviarResto(null, null); };
     pista.classList.toggle('activa', !!nombreElegido);
     pista.textContent = !seApunta ? 'Así lo prefieren. Abre una canción para apuntar su reparto.'
-      : nombreElegido ? '¿A dónde va ' + nombreElegido + '? Toca una columna.'
-      : 'Toca un nombre y después la columna a la que va. Queda guardado para esta canción.';
+      : nombreElegido ? '¿A dónde va ' + nombreElegido + '? Toca ' + (hayTabla() ? 'un puesto de la banda o una columna.' : 'una columna.')
+      : 'Toca un nombre y después ' + (hayTabla() ? 'el puesto o la columna' : 'la columna') + ' a la que va. Queda guardado para esta canción.';
 
     r.columnas.forEach(function (c) {
       var esSuya = c.alumnos.some(function (a) { return a.id === elegido; });
@@ -148,7 +168,7 @@
         var b = boton(a.nombre, clase, function () {
           if (destino) { enviarResto(elegido, c.papel); return; }
           elegido = a.id === elegido ? null : a.id;
-          pintarResto();
+          pintar(datos); // también la tabla: sus filas pasan a ser destino
         });
         b.disabled = !seApunta;
         if (a.cambiado) b.title = 'Solo en esta canción: suele preferir ' + (a.prefiere === 'xilofono' ? 'xilófono' : a.prefiere);
@@ -162,21 +182,33 @@
   }
 
   function elegir(fila) {
+    datosDeLaEleccion = datos;
+    // Una plaza sin titular se llena en la banda de la canción; con titular, solo hoy.
+    var vacia = !fila.titular;
     eleccion.innerHTML = '';
-    eleccion.appendChild(el('div', 'pregunta', '¿Quién toca hoy ' + fila.etiqueta + '?'));
+    eleccion.appendChild(el('div', 'pregunta', vacia
+      ? '¿Quién toca ' + fila.etiqueta + ' en «' + datos.cancion + '»? Se queda en la banda de la canción.'
+      : '¿Quién toca hoy ' + fila.etiqueta + '?'));
     var lista = el('div', 'opciones');
     if (!datos.libres.length) lista.appendChild(el('span', 'nadie', 'No queda nadie presente sin puesto.'));
     datos.libres.forEach(function (a) {
       var texto = a.nombre + ' (' + a.turnos + ')' + (a.fuera ? ' · no entra en la banda' : '');
-      lista.appendChild(boton(texto, 'opcion', function () { enviar(fila.plaza, a.id); }));
+      lista.appendChild(boton(texto, 'opcion', function () { enviar(fila.plaza, a.id, vacia); }));
     });
     eleccion.appendChild(lista);
     eleccion.appendChild(boton('Cancelar', 'cancelar', cerrarEleccion));
+    if (!vacia) {
+      eleccion.appendChild(boton('Dejar ' + fila.etiqueta + ' vacía en la canción', 'cancelar', function () {
+        enviar(fila.plaza, null, true);
+      }));
+    }
     eleccion.hidden = false;
   }
 
   function pintar(d) {
     datos = d;
+    // Un «¿Quién toca…?» abierto lleva la lista de antes: con datos nuevos, se cierra.
+    if (d !== datosDeLaEleccion) cerrarEleccion();
     document.getElementById('banda-rejilla').href = d.url_rejilla;
     cuerpo.innerHTML = '';
     var tabla = document.getElementById('banda-tabla');
@@ -201,9 +233,16 @@
     aviso('');
     tabla.hidden = false;
     document.getElementById('banda-col3').textContent = 'Le ayuda si se atasca';
+    var nombreElegido = nombreDelElegido();
 
     d.filas.forEach(function (f) {
       var tr = el('tr', f.falta ? 'falta' : '');
+      if (nombreElegido) {
+        // El alumno elegido en «Los demás» va a este puesto con un toque.
+        var alumnoElegido = elegido;
+        tr.classList.add('destino');
+        tr.addEventListener('click', function () { enviar(f.plaza, alumnoElegido, !f.titular); });
+      }
       tr.appendChild(el('td', 'puesto', f.icono + ' ' + f.etiqueta));
 
       var hoy = el('td', 'hoy');
@@ -226,10 +265,11 @@
         if (f.lo_cubre_el_profesor) {
           quien();
           hoy.appendChild(document.createTextNode(' · lo cubres tú'));
+          hoy.appendChild(boton('elegir…', 'otro', function () { elegir(f); }));
         } else if (f.propuesto) {
           quien();
           hoy.appendChild(document.createTextNode(' → '));
-          hoy.appendChild(boton('Que toque ' + f.propuesto_nombre + ' ✓', 'aceptar', function () { enviar(f.plaza, f.propuesto); }));
+          hoy.appendChild(boton('Que toque ' + f.propuesto_nombre + ' ✓', 'aceptar', function () { enviar(f.plaza, f.propuesto, !f.titular); }));
           hoy.appendChild(boton('otro…', 'otro', function () { elegir(f); }));
         } else {
           quien();
@@ -240,6 +280,7 @@
         hoy.appendChild(document.createTextNode(' '));
         hoy.appendChild(boton('cambiar', 'otro discreto', function () { elegir(f); }));
       }
+      if (nombreElegido) hoy.appendChild(el('span', 'aqui', '← ' + nombreElegido + ' aquí'));
       tr.appendChild(hoy);
 
       var tercera = f.ayuda_nombre ? f.ayuda_nombre + (f.ayuda_falta ? ' (falta)' : '') : '';
