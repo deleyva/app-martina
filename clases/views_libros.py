@@ -1294,3 +1294,24 @@ def tamano_de_letra_guardar(request, letra_id):
     except ValueError as error:
         return JsonResponse({"error": str(error)}, status=400)
     return JsonResponse({"ok": True, "tamano": tamano})
+
+
+@login_required
+@user_passes_test(es_profesor)
+@require_http_methods(["POST"])
+def resumen_de_letra_guardar(request, letra_id):
+    """Guarda el 📋 Resumen escrito a mano de una canción (fase 127).
+
+    Es de la canción, como el tamaño: lo ve todo el que abre su resumen.
+    Vacío lo quita y vuelve el calculado.
+    """
+    from django.http import JsonResponse
+
+    from musica.models import LetraConAcordes
+
+    letra = get_object_or_404(LetraConAcordes, pk=letra_id)
+    try:
+        resumen = letra.guardar_resumen(request.POST.get("resumen", ""))
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    return JsonResponse({"ok": True, "resumen": resumen, "desfasado": letra.resumen_desfasado})

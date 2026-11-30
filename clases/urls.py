@@ -86,6 +86,11 @@ urlpatterns = [
         name="tamano_de_letra_guardar",
     ),
     path(
+        "letras/<int:letra_id>/resumen/",
+        views_libros.resumen_de_letra_guardar,
+        name="resumen_de_letra_guardar",
+    ),
+    path(
         "lectura/",
         views_libros.lectura_profesor,
         name="lectura",

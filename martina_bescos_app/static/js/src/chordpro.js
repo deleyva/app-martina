@@ -11,7 +11,7 @@
 import { ChordProParser, HtmlDivFormatter } from "chordsheetjs";
 import { leerDefiniciones, cargarBase, diagrama } from "./diagramas_acordes.js";
 import { pintarRitmos, parsearRitmo } from "./ritmos.js";
-import { leerSecciones, resumenHtml } from "./resumen_acordes.js";
+import { leerSecciones, resumenHtml, resumenEscrito } from "./resumen_acordes.js";
 
 // Más de una octava arriba o abajo vuelve al mismo sitio: no aporta nada.
 const LIMITE = 11;
@@ -174,8 +174,9 @@ const NOTA_EN_ESPANOL = { C: "Do", D: "Re", E: "Mi", F: "Fa", G: "Sol", A: "La",
 
 // Resumen de la canción (fase 123): secciones y acordes en el tono que se ve
 // (vista "acordes") o en grados (vista "funciones"). Devuelve el HTML y el
-// nombre de la tonalidad, «La menor», ya transportada.
-function resumen(texto, cancion, semitonos, vista) {
+// nombre de la tonalidad, «La menor», ya transportada. Con `variante` (fase
+// 127) se pintan las filas que guardó el profesorado en vez de las calculadas.
+function resumen(texto, cancion, semitonos, vista, variante) {
   const pasos = acotar(semitonos || 0);
   const alteracion = alteracionPara(cancion, pasos);
   const nombrar = pasos ? (a) => transponerNombre(a, pasos, alteracion) : (a) => a;
@@ -186,7 +187,13 @@ function resumen(texto, cancion, semitonos, vista) {
     tonalidad = NOTA_EN_ESPANOL[nombre[0]] + ({ "#": "♯", b: "♭" }[nombre[1]] || "") +
       (datos.tonica.menor ? " menor" : " mayor");
   }
-  return { html: resumenHtml(datos, { vista, nombrar }), tonalidad };
+  return { html: resumenHtml(datos, { vista, nombrar, variante }), tonalidad };
+}
+
+// El resumen calculado de la letra, escrito como se edita (fase 127): con lo
+// que se abre el editor si la canción aún no tiene variante.
+function resumenComoTexto(texto) {
+  return resumenEscrito(leerSecciones(texto).secciones);
 }
 
 // Tira de diagramas. Las {define} de la canción solo valen en el tono
@@ -267,6 +274,9 @@ function diagramaDe({ nombre, instrumento, urls, texto, semitonos }) {
 function abrirEditor({ texto, url, csrf, alGuardar }) {
   const fondo = document.createElement("div");
   fondo.setAttribute("data-editor-chordpro", "");
+  // Quien tenga su propio Esc antes que el editor (el visor a pantalla
+  // completa vuelve a la biblioteca con Esc) se lo pasa aquí.
+  fondo.cerrar = () => cerrar();
   fondo.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;";
   fondo.innerHTML = `
     <div style="background:#fff;color:#111;border-radius:12px;width:min(1200px,100%);height:min(90vh,900px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.4);font:14px system-ui,sans-serif;overflow:hidden;">
@@ -358,8 +368,106 @@ function abrirEditor({ texto, url, csrf, alGuardar }) {
   area.focus({ preventScroll: true });
 }
 
+// ✎ Editar el resumen (fase 127): el texto de la variante a la izquierda y,
+// a la derecha, cómo queda en la vista y el tono que se están viendo. Mismo
+// aspecto y mismas teclas que el editor de la letra. `pintar(texto)` da el
+// HTML de la vista previa; un texto vacío es el resumen calculado.
+//   texto       con lo que se abre (la variante, o el calculado escrito)
+//   automatico  el calculado escrito: guardarlo tal cual no crea variante
+//   hayVariante si la canción ya tiene una (enseña «Volver al automático»)
+//   tonoOriginal, tonoVisto  para decir en qué tono se escribe y se ve
+function abrirEditorResumen({ texto, automatico, hayVariante, tonoOriginal, tonoVisto, funciones, pintar, url, csrf, alGuardar }) {
+  const fondo = document.createElement("div");
+  fondo.setAttribute("data-editor-resumen", "");
+  fondo.cerrar = () => cerrar();
+  fondo.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;";
+  const boton = "padding:6px 12px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;";
+  const enTono = tonoOriginal ? ` (${escaparHtml(tonoOriginal)})` : "";
+  const otroTono = tonoVisto && tonoVisto !== tonoOriginal ? ` La vista previa va en el tono que estás viendo, ${escaparHtml(tonoVisto)}.` : "";
+  fondo.innerHTML = `
+    <div style="background:#fff;color:#111;border-radius:12px;width:min(1200px,100%);height:min(90vh,900px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.4);font:14px system-ui,sans-serif;overflow:hidden;">
+      <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #e5e7eb;">
+        <strong style="margin-right:auto;">✎ Editar el resumen de la canción</strong>
+        <span data-estado style="font-size:12px;color:#6b7280;"></span>
+        ${hayVariante ? `<button type="button" data-automatico style="${boton}" title="Borrar lo escrito a mano: el resumen vuelve a calcularse de la letra">Volver al automático</button>` : ""}
+        <button type="button" data-cancelar style="${boton}">Cancelar</button>
+        <button type="button" data-guardar style="padding:6px 14px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-weight:600;cursor:pointer;">Guardar</button>
+      </div>
+      <div data-cuerpo style="display:flex;flex:1 1 0;min-height:0;">
+        <textarea data-texto spellcheck="false" aria-label="Resumen escrito a mano" style="flex:1 1 0;min-width:0;min-height:0;border:0;border-right:1px solid #e5e7eb;padding:12px;font:15px/1.6 ui-monospace,Menlo,monospace;resize:none;outline:none;color:#111;background:#fafafa;"></textarea>
+        <div class="crs-previa${funciones ? " crs-funciones" : ""}" data-previa style="flex:1 1 0;min-width:0;min-height:0;overflow:auto;padding:12px;"></div>
+      </div>
+      <div style="padding:6px 14px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">
+        Una fila por línea. Sección: <code>Estrofa 1: C G Am F · C G F C ×2</code> (las vueltas, con «·» o «|»). Una línea sin «:» repite: <code>Estrofa 2 · Estribillo</code>, o <code>Estribillo (3 vueltas)</code>.
+        Los acordes van en el tono original${enTono}.${otroTono} Vacío es el resumen automático. Guardar: Ctrl/⌘+S · Cancelar: Esc.
+      </div>
+    </div>`;
+  const area = fondo.querySelector("[data-texto]");
+  const previa = fondo.querySelector("[data-previa]");
+  const estado = fondo.querySelector("[data-estado]");
+  const botonGuardar = fondo.querySelector("[data-guardar]");
+  const botonAutomatico = fondo.querySelector("[data-automatico]");
+  area.value = texto || "";
+  if (window.innerWidth < 760) fondo.querySelector("[data-cuerpo]").style.flexDirection = "column";
+  const original = area.value;
+
+  function refrescar() {
+    previa.innerHTML = pintar(area.value);
+  }
+  function quitar() {
+    document.removeEventListener("keydown", teclas, true);
+    fondo.remove();
+  }
+  function cerrar() {
+    if (area.value !== original && !window.confirm("¿Descartar los cambios?")) return;
+    quitar();
+  }
+  function enviar(valor) {
+    botonGuardar.disabled = true;
+    if (botonAutomatico) botonAutomatico.disabled = true;
+    estado.textContent = "Guardando…";
+    const datos = new URLSearchParams();
+    datos.append("resumen", valor);
+    fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest" },
+      body: datos,
+    })
+      .then((r) => r.json().catch(() => ({})).then((j) => { if (!r.ok) throw new Error(j.error || "HTTP " + r.status); return j; }))
+      .then((d) => {
+        quitar();
+        if (alGuardar) alGuardar(d.resumen || "", d);
+      })
+      .catch((e) => {
+        estado.textContent = "No se pudo guardar: " + e.message;
+        botonGuardar.disabled = false;
+        if (botonAutomatico) botonAutomatico.disabled = false;
+      });
+  }
+  // Guardar el calculado tal cual no crea variante: así la canción sigue
+  // recibiendo las mejoras del cálculo.
+  function guardar() {
+    const valor = area.value.trim();
+    enviar(valor === String(automatico || "").trim() ? "" : valor);
+  }
+  function teclas(e) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cerrar(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); guardar(); return; }
+    if (fondo.contains(e.target)) e.stopPropagation();
+  }
+  document.addEventListener("keydown", teclas, true);
+  area.addEventListener("input", refrescar);
+  fondo.querySelector("[data-cancelar]").addEventListener("click", cerrar);
+  botonGuardar.addEventListener("click", guardar);
+  if (botonAutomatico) botonAutomatico.addEventListener("click", () => enviar(""));
+  document.body.appendChild(fondo);
+  refrescar();
+  area.focus({ preventScroll: true });
+}
+
 window.ChordPro = {
   LIMITE, acotar, parsear, aHtml, etiquetaTono,
-  acordes, leerDefiniciones, cargarBase, diagramasHtml, montarDiagramas, abrirEditor, diagramaDe,
-  marcarCortes, pintarRitmos, parsearRitmo, resumen,
+  acordes, leerDefiniciones, cargarBase, diagramasHtml, montarDiagramas, abrirEditor, abrirEditorResumen, diagramaDe,
+  marcarCortes, pintarRitmos, parsearRitmo, resumen, resumenComoTexto,
 };

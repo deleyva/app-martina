@@ -2587,9 +2587,19 @@ class LetraConAcordes(models.Model):
         "Tamaño de letra (px)", null=True, blank=True,
     )
 
+    # Fase 127: el 📋 Resumen escrito a mano por el profesorado, cuando el que
+    # se calcula de la letra no es la forma que se quiere enseñar. Es de la
+    # canción, como el tamaño: lo ve todo el que abre su resumen. Vacío, el
+    # calculado. El formato lo lee `leerVariante` (static/js/src/resumen_acordes.js).
+    resumen = models.TextField("Resumen escrito a mano", blank=True)
+    # La huella del ChordPro cuando se guardó: si la letra cambia después, el
+    # profesorado ve un aviso en el resumen.
+    resumen_huella = models.CharField(max_length=40, blank=True)
+
     TAMANO_DEFECTO = 24
     TAMANO_MIN = 14
     TAMANO_MAX = 64
+    RESUMEN_MAX = 4000
 
     class Meta:
         verbose_name = "Letra con acordes"
@@ -2626,6 +2636,32 @@ class LetraConAcordes(models.Model):
         self.tamano = None if tamano == self.TAMANO_DEFECTO else tamano
         self.save(update_fields=["tamano"])
         return self.tamano_inicial
+
+    @staticmethod
+    def huella_de(texto):
+        import hashlib
+
+        return hashlib.sha1((texto or "").encode("utf-8")).hexdigest()
+
+    def guardar_resumen(self, texto):
+        """Guarda el resumen escrito a mano (fase 127). Vacío lo quita.
+
+        Se guarda con la huella de la letra de ese momento. Lanza `ValueError`
+        si pasa de `RESUMEN_MAX` caracteres.
+        """
+        lineas = str(texto or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        limpio = "\n".join(linea.rstrip() for linea in lineas).strip()
+        if len(limpio) > self.RESUMEN_MAX:
+            raise ValueError(f"El resumen no puede pasar de {self.RESUMEN_MAX} caracteres")
+        self.resumen = limpio
+        self.resumen_huella = self.huella_de(self.page.chordpro) if limpio else ""
+        self.save(update_fields=["resumen", "resumen_huella"])
+        return self.resumen
+
+    @property
+    def resumen_desfasado(self):
+        """Si la letra ha cambiado desde que se guardó el resumen a mano."""
+        return bool(self.resumen) and self.resumen_huella != self.huella_de(self.page.chordpro)
 
 
 class EjercicioDeFicha(models.Model):

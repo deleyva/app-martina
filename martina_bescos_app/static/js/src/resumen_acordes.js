@@ -318,6 +318,81 @@ export function filas(resumen) {
   return out;
 }
 
+// ── La variante escrita a mano (fase 127) ──
+// Lo que el profesorado guarda cuando la forma calculada no es la que quiere
+// enseñar. Una fila por línea:
+//   Estrofa 1: C G Am F · C G F C ×2     una sección; vueltas con «·» o «|»
+//   Estrofa 2 · Estribillo (3 vueltas)   sin «:», una fila de repetición
+// Los acordes van en el tono original: se transportan y se pasan a grados al
+// pintarlos, como los calculados. Leer nunca falla: lo que no se entiende se
+// pinta tal cual, y la vista previa del editor es la que lo enseña.
+const SIN_NOMBRE = "sin nombre";
+const REPITE = "↻";
+// «×2», «x2» o «x 2», suelto al final de la vuelta (no pegado a un acorde).
+const VECES_DE_VUELTA = /(?:^|\s)[×xX]\s*(\d+)\s*$/;
+const VUELTAS_DE_REPETICION = /\s*\((\d+)\s*vueltas?\)\s*$/i;
+
+const nombreLeido = (texto) => {
+  const n = texto.trim();
+  return n.toLowerCase() === SIN_NOMBRE ? "" : n;
+};
+
+function vueltaEscrita(trozo) {
+  const m = VECES_DE_VUELTA.exec(trozo);
+  const acordes = (m ? trozo.slice(0, m.index) : trozo).split(/\s+/).filter(Boolean);
+  return { acordes, veces: m ? Math.max(1, parseInt(m[1], 10)) : 1 };
+}
+
+// El texto de la variante → las filas que pinta `resumenHtml`, con la misma
+// forma que da `filas(resumir(…))`. Cada línea es una fila, tal como se
+// escribió: dos repeticiones en dos líneas no se juntan.
+export function leerVariante(texto) {
+  const out = [];
+  for (const cruda of String(texto || "").split(/\r?\n/)) {
+    const linea = cruda.trim();
+    if (!linea) continue;
+    // El nombre va hasta el último «:», que ningún acorde lleva: así un nombre
+    // con dos puntos («Puente: suave») sigue siendo nombre.
+    const dosPuntos = linea.lastIndexOf(":");
+    if (linea.startsWith(REPITE) || dosPuntos < 0) {
+      const nombres = linea.replace(REPITE, "").split(/[·|]/).map((t) => t.trim()).filter(Boolean);
+      if (!nombres.length) continue;
+      out.push({
+        repeticiones: nombres.map((t) => {
+          const m = VUELTAS_DE_REPETICION.exec(t);
+          return { nombre: nombreLeido(m ? t.slice(0, m.index) : t), vueltas: [], repite: true, veces: m ? parseInt(m[1], 10) : null };
+        }),
+      });
+      continue;
+    }
+    const vueltas = linea.slice(dosPuntos + 1).split(/[·|]/).map(vueltaEscrita).filter((v) => v.acordes.length);
+    out.push({ seccion: { nombre: nombreLeido(linea.slice(0, dosPuntos)), vueltas, repite: false, veces: null } });
+  }
+  return out;
+}
+
+// Las filas → el texto que se edita. Lo inverso de `leerVariante`: el editor
+// se abre con el resumen que se está viendo.
+export function escribirVariante(lista) {
+  const nombre = (n) => n || SIN_NOMBRE;
+  return lista.map((f) => {
+    if (f.repeticiones) {
+      const texto = f.repeticiones.map((s) =>
+        nombre(s.nombre) + (s.veces ? ` (${s.veces} vuelta${s.veces === 1 ? "" : "s"})` : "")).join(" · ");
+      // Un nombre con «:» se leería como sección: se marca la fila.
+      return f.repeticiones.some((s) => (s.nombre || "").includes(":")) ? `${REPITE} ${texto}` : texto;
+    }
+    const s = f.seccion;
+    return nombre(s.nombre) + ": " + s.vueltas.map((v) => v.acordes.join(" ") + (v.veces > 1 ? " ×" + v.veces : "")).join(" · ");
+  }).join("\n");
+}
+
+// El texto del resumen calculado de una letra: con lo que se abre el editor
+// cuando la canción aún no tiene variante.
+export function resumenEscrito(secciones) {
+  return escribirVariante(filas(resumir(secciones)));
+}
+
 // ── Grados y funciones ──
 // Convención de la app (`musica/patrones_piano.json`): mayor I ii iii IV V vi
 // vii°, menor natural i ii° III iv v VI VII. Para cada intervalo desde la
@@ -387,11 +462,14 @@ function escapar(texto) {
 }
 
 // El resumen pintado. `vista` es "acordes" o "funciones"; `nombrar` lleva
-// cada acorde al tono que se ve (en la vista de acordes).
-export function resumenHtml(datos, { vista = "acordes", nombrar = (a) => a } = {}) {
+// cada acorde al tono que se ve (en la vista de acordes). Con `variante` (el
+// texto guardado por el profesorado, fase 127) se pintan sus filas en vez de
+// las calculadas; la tónica sigue siendo la de la letra.
+export function resumenHtml(datos, { vista = "acordes", nombrar = (a) => a, variante = "" } = {}) {
   const { tonica, secciones } = datos;
-  if (!secciones.length) return '<p class="crs-vacio">Esta canción no tiene acordes.</p>';
-  const lista = filas(resumir(secciones));
+  const escrita = String(variante || "").trim() ? leerVariante(variante) : null;
+  if (escrita ? !escrita.length : !secciones.length) return '<p class="crs-vacio">Esta canción no tiene acordes.</p>';
+  const lista = escrita || filas(resumir(secciones));
   const acorde = (a) => {
     if (vista === "funciones") {
       const g = grado(a, tonica);

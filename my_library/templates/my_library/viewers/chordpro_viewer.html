@@ -169,6 +169,13 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
     .crs-vacio { color: #555; font: 1rem system-ui, sans-serif; }
     /* Funciones: azul la tónica, verde la subdominante, rojo la dominante. */
     .crs-T { color: #1d4ed8; } .crs-S { color: #15803d; } .crs-D { color: #b91c1c; }
+    /* ✎ El resumen escrito a mano (fase 127): solo lo ve el profesorado. */
+    .crs-editar { border: 1px solid #d1d5db; background: #fff; color: #111; border-radius: 8px; height: 34px; padding: 0 12px; cursor: pointer; font: inherit; }
+    .crs-editado { font-size: 12px; font-weight: 600; color: #6b7280; border: 1px solid #e5e7eb; border-radius: 999px; padding: 1px 8px; }
+    .crs-desfasado { font-size: 12px; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 2px 8px; }
+    .crs-editado[hidden], .crs-desfasado[hidden] { display: none; }
+    /* La vista previa del editor: una columna y tamaño fijo, sin ajustar. */
+    .crs-previa .crs-filas { height: auto; column-count: 1; font-size: 22px; }
     @media print { .cpv-resumen { display: none !important; } }
 </style>
 
@@ -176,16 +183,23 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
 <div class="cpv" data-chordpro-visor>
     <p class="cpv-titulo">{{ page.title }}</p>
     {% if page.chordpro %}
+        {% tono_de_clase letra as tono %}
         {{ page.chordpro|json_script:"cpv-fuente" }}
         <div class="cpd-tira" data-diagramas hidden
              data-db-guitarra="{% static 'vendor/chords-db/guitar.json' %}"
              data-db-ukelele="{% static 'vendor/chords-db/ukulele.json' %}"></div>
         <div class="cpv-salida" style="font-size: {{ letra.tamano_inicial }}px;"></div>
         <div class="cpv-carril" data-carril aria-label="Acordes de la canción"></div>
-        <div class="cpv-resumen" data-resumen hidden role="dialog" aria-label="Resumen de la canción">
+        <div class="cpv-resumen" data-resumen hidden role="dialog" aria-label="Resumen de la canción"
+             data-resumen-variante="{{ letra.resumen }}"{% if tono.puede_guardar_tamano %}
+             data-resumen-url="{% url 'clases:resumen_de_letra_guardar' letra.pk %}" data-csrf="{{ csrf_token }}"{% if letra.resumen_desfasado %} data-resumen-desfasado{% endif %}{% endif %}>
             <div class="crs-cabeza">
                 <span class="crs-titulo">{{ page.title }}</span>
                 <span class="crs-tono" data-resumen-tono></span>
+                {% if tono.puede_guardar_tamano %}
+                <span class="crs-editado" data-resumen-editado hidden title="Este resumen está escrito a mano para esta canción; lo ve todo el que lo abre">escrito a mano</span>
+                <span class="crs-desfasado" data-resumen-aviso hidden>⚠ La letra ha cambiado desde que se guardó este resumen</span>
+                {% endif %}
                 <span class="crs-leyenda" data-resumen-leyenda hidden>
                     <span class="crs-T">Tónica</span><span class="crs-S">Subdominante</span><span class="crs-D">Dominante</span>
                 </span>
@@ -193,6 +207,9 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
                     <button type="button" data-vista="acordes" aria-pressed="true">Acordes</button>
                     <button type="button" data-vista="funciones" aria-pressed="false">Funciones</button>
                 </span>
+                {% if tono.puede_guardar_tamano %}
+                <button type="button" class="crs-editar" data-resumen-editar title="Escribir el resumen a mano y guardarlo para esta canción: lo verá todo el que lo abra">✎ Editar</button>
+                {% endif %}
                 <button type="button" class="crs-cerrar" data-resumen-cerrar title="Cerrar el resumen (Esc)">✕</button>
             </div>
             <div class="crs-cuerpo" data-resumen-cuerpo></div>
@@ -209,7 +226,6 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         title="Editar la letra con acordes">✎</button>
 {% endif %}
 {% if page.chordpro %}
-{% tono_de_clase letra as tono %}
 <div class="cpv-barra" data-chordpro-barra data-tono-grupo="{{ tono.semitonos }}"
      data-tamano="{{ letra.tamano_inicial }}"
      data-instrumento-defecto="{{ tono.instrumento }}"{% if tono.grupo %} data-grupo-id="{{ tono.grupo.pk }}"{% endif %}>
@@ -443,6 +459,11 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
     var botonResumen = barra.querySelector('[data-accion="resumen"]');
     var vistaResumen = 'acordes';
     try { if (localStorage.getItem('cp-resumen-vista') === 'funciones') vistaResumen = 'funciones'; } catch (e) { /* sin almacenamiento */ }
+    // ✎ El resumen escrito a mano (fase 127): si la canción tiene uno, es el
+    // que se pinta, para todos. Solo el profesorado trae dónde guardarlo.
+    var varianteResumen = panelResumen ? (panelResumen.getAttribute('data-resumen-variante') || '') : '';
+    var urlResumen = panelResumen ? panelResumen.getAttribute('data-resumen-url') : null;
+    var resumenDesfasado = !!panelResumen && panelResumen.hasAttribute('data-resumen-desfasado');
 
     function resumenAbierto() { return !!panelResumen && !panelResumen.hidden; }
 
@@ -505,8 +526,12 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
 
     function pintarResumen() {
         if (!resumenAbierto()) return;
-        var r = ChordPro.resumen(textoActual, cancion, semitonos, vistaResumen);
+        var r = ChordPro.resumen(textoActual, cancion, semitonos, vistaResumen, varianteResumen);
         cuerpoResumen.innerHTML = r.html;
+        var editado = panelResumen.querySelector('[data-resumen-editado]');
+        if (editado) editado.hidden = !varianteResumen;
+        var aviso = panelResumen.querySelector('[data-resumen-aviso]');
+        if (aviso) aviso.hidden = !(varianteResumen && resumenDesfasado);
         cuerpoResumen.classList.toggle('crs-funciones', vistaResumen === 'funciones');
         panelResumen.querySelector('[data-resumen-tono]').textContent = r.tonalidad;
         panelResumen.querySelector('[data-resumen-leyenda]').hidden = vistaResumen !== 'funciones';
@@ -515,6 +540,31 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         });
         colocarResumen();
         ajustarResumen();
+    }
+
+    // Se escribe en el tono original; la vista previa va en la vista y el tono
+    // que se están viendo. Guardar el calculado tal cual no crea variante.
+    function editarResumen() {
+        var automatico = ChordPro.resumenComoTexto(textoActual);
+        ChordPro.abrirEditorResumen({
+            texto: varianteResumen || automatico,
+            automatico: automatico,
+            hayVariante: !!varianteResumen,
+            tonoOriginal: ChordPro.resumen(textoActual, cancion, 0, 'acordes').tonalidad,
+            tonoVisto: ChordPro.resumen(textoActual, cancion, semitonos, 'acordes').tonalidad,
+            funciones: vistaResumen === 'funciones',
+            pintar: function (texto) {
+                return ChordPro.resumen(textoActual, cancion, semitonos, vistaResumen, texto).html;
+            },
+            url: urlResumen,
+            csrf: panelResumen.getAttribute('data-csrf'),
+            alGuardar: function (resumen, datos) {
+                varianteResumen = resumen;
+                resumenDesfasado = !!(datos && datos.desfasado);
+                panelResumen.setAttribute('data-resumen-variante', resumen);
+                pintarResumen();
+            }
+        });
     }
 
     function cerrarResumen() {
@@ -543,6 +593,8 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
                 pintarResumen();
             } else if (e.target.closest('[data-resumen-cerrar]')) {
                 cerrarResumen();
+            } else if (e.target.closest('[data-resumen-editar]') && urlResumen) {
+                editarResumen();
             }
         });
         window.addEventListener('resize', function () {
@@ -758,6 +810,16 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
     // y Escape sacaba a la biblioteca (2026-11-30).
     window.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
+        // Con un editor abierto (la letra o el resumen), Esc es suyo: pregunta
+        // si hay cambios. Se para aquí porque la pantalla completa
+        // (viewer.html) también escucha Esc en `window` y vuelve a la
+        // biblioteca, y el editor escucha más tarde, en `document`.
+        var editor = document.querySelector('[data-editor-resumen], [data-editor-chordpro]');
+        if (editor) {
+            e.stopImmediatePropagation(); e.preventDefault();
+            if (editor.cerrar) editor.cerrar();
+            return;
+        }
         if (pop) { e.stopImmediatePropagation(); e.preventDefault(); cerrarPop(); }
         else if (resumenAbierto() && visor.isConnected) { e.stopImmediatePropagation(); e.preventDefault(); cerrarResumen(); }
     }, true);
@@ -819,6 +881,7 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
                     url: editar.getAttribute('data-url'),
                     csrf: editar.getAttribute('data-csrf'),
                     alGuardar: function (nuevo) {
+                        if (varianteResumen && nuevo !== textoActual) resumenDesfasado = true;
                         textoActual = nuevo;
                         cancion = ChordPro.parsear(nuevo);
                         pintar();

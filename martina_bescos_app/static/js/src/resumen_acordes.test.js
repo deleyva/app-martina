@@ -7,6 +7,9 @@ import {
   filas,
   grado,
   leerSecciones,
+  escribirVariante,
+  leerVariante,
+  resumenEscrito,
   resumenHtml,
   resumir,
   tonicaDe,
@@ -429,5 +432,140 @@ describe("resumenHtml", () => {
     expect(a).toContain('<b class="crs-ac">Bm</b>');
     expect(a).toContain('<span class="crs-veces">×2</span>');
     expect(a).toContain("Estrofa 2 · Preestribillo · Estribillo <small>2 vueltas</small>");
+  });
+});
+
+// ── Fase 127: el resumen escrito a mano ──
+// Lo que se pinta de cada fila: en una repetición, solo nombres y vueltas de
+// más (las vueltas de la sección repetida no se pintan).
+const visibles = (lista) => lista.map((f) => f.repeticiones
+  ? { repeticiones: f.repeticiones.map((s) => ({ nombre: s.nombre, veces: s.veces })) }
+  : { seccion: { nombre: f.seccion.nombre, vueltas: f.seccion.vueltas } });
+
+describe("la variante escrita a mano", () => {
+  const AL_CANTAR = `{start_of_verse: Estrofa 1}
+Al [C]cantar me puedo ol[G]vidar de todos los [Am]malos mo[F]mentos,
+con[C]vertir en vir[G]tud de[F]fectos. [C] [G]
+Des[C]terrar las [G]penas y las [Am]horas tris[F]tes
+y [C]sentir que [G]estoy con[F]tigo [C]
+{end_of_verse}
+{start_of_chorus: Estribillo}
+[F]Canto [G]para [Am]ti [G] [F]
+[C]Canto [G]para [F]ti [C] [G]
+{end_of_chorus}
+{start_of_verse: Estrofa 2}
+Al [C]cantar me puedo ol[G]vidar de todos los [Am]malos mo[F]mentos,
+con[C]vertir en vir[G]tud de[F]fectos. [C] [G]
+Des[C]terrar las [G]penas y las [Am]horas tris[F]tes
+y [C]sentir que [G]estoy con[F]tigo [C]
+{end_of_verse}
+{start_of_chorus: Estribillo}
+[F]Canto [G]para [Am]ti [G] [F]
+[C]Canto [G]para [F]ti [C] [G]
+{end_of_chorus}`;
+
+  test("se escribe como se ve: secciones con «:», vueltas con «·» y «×N», repeticiones solo con el nombre", () => {
+    expect(resumenEscrito(leerSecciones(AL_CANTAR).secciones)).toBe(
+      "Estrofa 1: C G Am F · C G F C G · C G Am F · C G F C\n" +
+      "Estribillo: F G Am G F · C G F C G\n" +
+      "Estrofa 2 · Estribillo");
+    expect(resumenEscrito(leerSecciones(CANCION).secciones)).toContain("Estrofa 2 · Preestribillo · Estribillo (2 vueltas)");
+  });
+
+  test("guardar el calculado tal cual pinta exactamente lo mismo, en acordes y en funciones", () => {
+    for (const texto of [AL_CANTAR, CANCION]) {
+      const datos = leerSecciones(texto);
+      const variante = resumenEscrito(datos.secciones);
+      for (const vista of ["acordes", "funciones"]) {
+        expect(resumenHtml(datos, { vista, variante })).toBe(resumenHtml(datos, { vista }));
+      }
+    }
+  });
+
+  test("formato: «|» y «·», «×N», «xN» y «x N», «(N vueltas)», líneas vacías y espacios", () => {
+    const f = leerVariante(`
+      Intro:  Am | Em   x 2
+      Estrofa: C G Am F · C G F C ×3 ·
+      Estrofa 2 · Estribillo (3 vueltas)
+
+      : D A
+    `);
+    expect(f).toEqual([
+      { seccion: { nombre: "Intro", vueltas: [{ acordes: ["Am"], veces: 1 }, { acordes: ["Em"], veces: 2 }], repite: false, veces: null } },
+      { seccion: { nombre: "Estrofa", vueltas: [{ acordes: ["C", "G", "Am", "F"], veces: 1 }, { acordes: ["C", "G", "F", "C"], veces: 3 }], repite: false, veces: null } },
+      { repeticiones: [
+        { nombre: "Estrofa 2", vueltas: [], repite: true, veces: null },
+        { nombre: "Estribillo", vueltas: [], repite: true, veces: 3 },
+      ] },
+      { seccion: { nombre: "", vueltas: [{ acordes: ["D", "A"], veces: 1 }], repite: false, veces: null } },
+    ]);
+  });
+
+  test("un «x» pegado a un acorde no son veces; un nombre con «:» sigue siendo nombre", () => {
+    expect(leerVariante("Riff: Ax2")[0].seccion.vueltas).toEqual([{ acordes: ["Ax2"], veces: 1 }]);
+    expect(leerVariante("Puente: suave: Dm G")[0].seccion.nombre).toBe("Puente: suave");
+    const repe = [{ repeticiones: [{ nombre: "Puente: suave", vueltas: [], repite: true, veces: null }] }];
+    expect(escribirVariante(repe)).toBe("↻ Puente: suave");
+    expect(leerVariante(escribirVariante(repe))).toEqual(repe);
+  });
+
+  test("propiedad: leer nunca falla, y lo que lee se vuelve a escribir y leer igual", () => {
+    let semilla = 127;
+    const azar = (n) => { semilla = (semilla * 1103515245 + 12345) % 2147483648; return semilla % n; };
+    const PIEZAS = ["C", "G", "Am", "F#m7", "Bb/D", ":", "·", "|", "×", "x", "2", "(", "3 vueltas)", "↻", " ", "  ", "\n", "\r\n", "sin nombre", "Estrofa", "é", "<b>"];
+    for (let caso = 0; caso < 3000; caso++) {
+      const texto = Array.from({ length: azar(30) }, () => PIEZAS[azar(PIEZAS.length)]).join(azar(2) ? " " : "");
+      const leidas = leerVariante(texto);
+      expect(Array.isArray(leidas)).toBe(true);
+      expect(leerVariante(escribirVariante(leidas))).toEqual(leidas);
+    }
+  });
+
+  test("propiedad: con cualquier forma calculada, escribirla y leerla da las mismas filas", () => {
+    let semilla = 2711;
+    const azar = (n) => { semilla = (semilla * 1103515245 + 12345) % 2147483648; return semilla % n; };
+    const ALFABETO = ["C", "G", "Am", "F", "Dm", "E7"];
+    const NOMBRES = ["Intro", "Estrofa", "Estrofa 2", "Estribillo", "Puente", "Final", ""];
+    for (let caso = 0; caso < 1500; caso++) {
+      const secciones = Array.from({ length: 1 + azar(6) }, () => {
+        const acordes = [];
+        const lineas = [0];
+        const largo = 1 + azar(24);
+        while (acordes.length < largo) {
+          const patron = Array.from({ length: 1 + azar(4) }, () => ALFABETO[azar(ALFABETO.length)]);
+          for (let k = 0, veces = 1 + azar(3); k < veces; k++) {
+            acordes.push(...patron);
+            if (azar(3) === 0) lineas.push(acordes.length);
+          }
+        }
+        return { nombre: NOMBRES[azar(NOMBRES.length)], acordes, lineas: [...new Set(lineas)].filter((i) => i < acordes.length) };
+      });
+      const calculadas = filas(resumir(secciones));
+      expect(visibles(leerVariante(escribirVariante(calculadas)))).toEqual(visibles(calculadas));
+      const datos = { tonica: { altura: 0, menor: false }, secciones };
+      expect(resumenHtml(datos, { variante: resumenEscrito(secciones) })).toBe(resumenHtml(datos));
+    }
+  });
+
+  test("con variante se pinta la variante, transportada y en grados; sin ella, el calculado de siempre", () => {
+    const datos = leerSecciones(AL_CANTAR);
+    const sin = resumenHtml(datos, {});
+    expect(resumenHtml(datos, { variante: "" })).toBe(sin);
+    expect(resumenHtml(datos, { variante: "  \n " })).toBe(sin);
+    const variante = "Estrofa: C G Am F ×4\nEstribillo: F G C\nEstrofa 2 · Estribillo";
+    const a = resumenHtml(datos, { variante, nombrar: (x) => ({ C: "D", G: "A", Am: "Bm", F: "G" })[x] || x });
+    expect(a).toContain('<span class="crs-nombre">Estrofa</span><span class="crs-acordes"><span class="crs-vuelta"><b class="crs-ac">D</b> <b class="crs-ac">A</b> <b class="crs-ac">Bm</b> <b class="crs-ac">G</b> <span class="crs-veces">×4</span>');
+    expect(a).toContain('<span class="crs-nombres">Estrofa 2 · Estribillo</span>');
+    expect(a).not.toContain("C G F C G");
+    const g = resumenHtml({ ...datos, tonica: { altura: 0, menor: false } }, { variante, vista: "funciones" });
+    expect(g).toContain('<b class="crs-ac crs-S" title="Subdominante · F">IV</b>');
+    expect(g).toContain('<b class="crs-ac crs-D" title="Dominante · G">V</b>');
+  });
+
+  test("la variante se escapa como lo calculado", () => {
+    const html = resumenHtml({ tonica: null, secciones: [] }, { variante: "<img src=x onerror=alert(1)>: C<b>\n<script>" });
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;img");
   });
 });

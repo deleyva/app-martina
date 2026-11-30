@@ -2,7 +2,7 @@
 slug: app-martina
 phase: complete
 progress: true
-iteration: 77
+iteration: 78
 principal_stated_goal: "Yo solo quiero añadir evidencias tal cual están diseñadas en la aplicación de Notas. Por favor, copiala. Usa en vez de HTMLX, usa, en fin, haz lo que sea, pero que sea igual visualmente. Me gusta mucho esa forma de calificar, esa aplicación que hicimos."
 updated: 2026-11-30
 ---
@@ -7613,3 +7613,85 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 - **Para Jesús:** en 4-AC-BIL los 15 turnos nacieron vacíos (intercambio sin «Generar»). «Generar» en la rejilla llena los turnos no tocados; Levitating ya está tocado y se llena desde la B o a mano en la rejilla.
 - **Commit local, sin push.** No lleva migraciones. Sale con el próximo «despliega», junto con la fase 125 (que sí lleva dos).
 - **2026-11-30 — Desplegadas las fases 125 y 126 con el «despliega» de Jesús.** Antes: `main` 3 por delante y 0 por detrás; copia de la base de producción `production_backup_2026_11_30T16_47_33.sql.gz` (`just production-backup-db`). Push `123dca5..e4fb721` y `just deploy-production`: código 0, el servidor pasó de `123dca5` a `e4fb721`, seis contenedores arriba, aplicó `clases.0034_enrollment_subgrupo` y `calificaciones.0010_comentario_evaluacion`. **Comprobado en Chrome con la sesión de Jesús, solo lectura:** en 3-FH el paquete servido es el de huella `375c13f5`, la barra trae «Nombre / Apellidos», «Subgrupos» y el 💬 junto a «Obs.»; el estado trae `nombre_pila`, `apellidos`, `subgrupo` y `comentarios` en los 22; la ventana «Subgrupos» propone 13 F y 9 H (lo mismo que AppGestión), cerrada con «Cancelar» y sin letras guardadas. Banda: `banda_hoy.js` servido es el nuevo; en la sesión 257 (4-AC-BIL, hoy) con el elemento de Levitating, «Turno 3 de 15», 7 «elegir…» y, al elegir un nombre, 7 puestos destino y la pista nueva (captura vista); panel cerrado sin enviar nada. **Pendiente de Jesús:** guardar los subgrupos en 3-FH, 3-EG-BIL y 4-AC-BIL, y rellenar la banda de Levitating desde la B.
+
+## Fase 127 — Editar el resumen a mano y guardar la variante (2026-11-30) · HECHA EN LOCAL; FALTA EL «DESPLIEGA» (lleva la migración `musica.0017_fase_127`)
+
+**Goal (literal de Jesús, 2026-11-30):** «me gustaría poder además editar esas estructuras a mano y guardar la variante».
+
+**Vision.** El 📋 Resumen se calcula solo a partir del ChordPro, y a veces la forma que da no es la que el profesor quiere enseñar. Ahora el profesorado puede abrir el resumen, editarlo como texto (una fila por línea) y guardarlo; desde entonces esa canción enseña la variante guardada a todo el que abre su resumen, alumnado incluido, en Acordes, en Funciones y en cualquier tono. Se puede volver al resumen automático cuando se quiera.
+
+**Decisión sin preguntar (bandera de ambigüedad).** La variante es **de la canción y la guarda el profesorado**, como el tamaño de letra de la fase 79 (`LetraConAcordes.tamano`, `es_profesor`), y no de cada usuario. Si Jesús la quería por persona, cambia el modelo y se rehace.
+
+**Formato del texto.** Una fila por línea. `Nombre: acordes` es una sección; las vueltas se separan con «·» (o «|») y una vuelta puede acabar en «×2» (o «x2»). Una línea sin «:» repite secciones: `Estrofa 2 · Estribillo`, con «(3 vueltas)» si cambia el número. Los acordes van en el tono original de la canción; el resumen los transporta y los pasa a grados como a los automáticos.
+
+### Claims
+
+- [x] **C917** — El texto expresa todo lo que da el resumen automático: para cada canción del corpus y para formas al azar, leer lo escrito devuelve las mismas filas (nombres, acordes, «×N», filas de repetición con «N vueltas»). El editor se abre con el resumen que se está viendo. *Falsador: test de ida y vuelta con el corpus y propiedad con formas al azar.* **Evidencia:** `resumenEscrito` escribe Al cantar como «Estrofa 1: C G Am F · C G F C G · C G Am F · C G F C / Estribillo: … / Estrofa 2 · Estribillo». En las 37 canciones de la base local, guardar el calculado tal cual pinta un HTML idéntico al calculado, en las dos vistas: 74/74. Propiedad con 1.500 formas al azar: mismas filas visibles y mismo HTML. En Chrome el editor abre con el resumen que se veía (captura vista).
+- [x] **C918** — Leer la variante nunca falla: cualquier texto da filas sin lanzar; las líneas vacías no cuentan; «·» y «|» separan vueltas; «×N» o «xN» al final de una vuelta son sus veces; una línea sin «:» es una fila de repetición. *Falsador: tests y textos al azar.* **Evidencia:** Propiedad con 3.000 textos al azar hechos de trozos peligrosos («:», «·», «|», «×», «(3 vueltas)», «↻», «\r\n», «<b>»): nunca lanza, y escribir lo leído y volver a leerlo da lo mismo. Tests del formato (vacías, «|», «x 2», «(N vueltas)», nombre vacío) y de los bordes («Ax2» es un acorde; «Puente: suave» es nombre).
+- [x] **C919** — Con una variante guardada, el resumen de esa canción es la variante para todo el que lo abre (profesor y alumno), en Acordes y en Funciones y en el tono que se vea: sus acordes pasan por el mismo transporte y los mismos grados. *Falsador: test de `resumenHtml` con variante y transporte; Chrome local como alumno.* **Evidencia:** Test de `resumenHtml` con variante: transporta (C→D) y da grados (IV subdominante, V dominante). Chrome local: guardada la variante, recargada la página y a +2 semitonos sale en Re mayor «D A Bm G · D A G D ×2»; en Funciones, «I V vi IV · I V IV I ×2» con sus colores; como alumna, la misma variante (capturas vistas).
+- [x] **C920** — Solo el profesorado guarda: la ruta exige `es_profesor` y POST (un alumno no puede, sin sesión lleva al login), y el ✎ del resumen solo le sale al profesorado. Un texto de más de 4.000 caracteres se rechaza con 400. *Falsador: pytest.* **Evidencia:** pytest: sin sesión 302, alumna 302 y nada guardado (ni guarda ni borra), GET 405, más de 4.000 caracteres 400; el ✎ y la ruta solo en el panel del profesor. Chrome: la alumna no tiene ✎, y un POST a mano desde su sesión da 403 y la variante sigue (139 caracteres).
+- [x] **C921** — Guardar vacío o pulsar «Volver al automático» borra la variante y vuelve el resumen calculado. *Falsador: pytest y Chrome local.* **Evidencia:** pytest: vacío quita texto y huella; la vista con `resumen=""` la borra. Chrome: «Volver al automático» deja el resumen calculado y la base con `''`; y «Guardar» sin tocar nada, sin variante, no crea ninguna (`resumen` sigue vacío).
+- [x] **C922** — Si la letra cambia después de guardar la variante, el profesorado ve un aviso en el resumen («la letra ha cambiado desde que se guardó»); el alumnado ve la variante sin aviso. *Falsador: pytest de la huella y de la plantilla.* **Evidencia:** pytest: la huella cambia al cambiar la letra, volver a guardar la pone al día, y el atributo solo sale en el panel del profesor. Chrome: con la huella cambiada en la base (sin tocar la letra), el profesor ve «⚠ La letra ha cambiado desde que se guardó este resumen» (captura vista).
+- [x] **C923** — Editar no rompe el visor: escribir en el cuadro no dispara los atajos (+, −, espacio), Esc con cambios sin guardar no los pierde, y la letra se sigue leyendo de su `json_script` (la variante no se cuela como fuente). *Falsador: Chrome local.* **Evidencia:** Chrome: se teclearon unos cuarenta espacios en el cuadro y no arrancó el desplazamiento ni cambió el tono. Esc con cambios pregunta (con `window.confirm` sustituido en la página para no abrir diálogos): con «no» el editor sigue abierto, con el texto y en la misma página; con «sí» se cierra y el resumen sigue abierto. pytest: el visor tiene un solo `json_script`, el de la letra. **Refutado una vez y arreglado**, ver el Log.
+- [x] **C924** — Entrega: migración solo aditiva (dos campos en `LetraConAcordes`), pytest y `bun test` en verde, el `chordpro.js` compilado en el commit, y en Chrome local el recorrido entero con capturas vistas: editar «Al cantar», guardar, recargar y seguir viéndola; como alumno, verla sin ✎; volver al automático. *Falsador: pytest, `bun test`, `git status`, capturas.* **Evidencia:** Migración `musica.0017_fase_127`: dos `AddField` y nada más. pytest de `clases`, `my_library` y `musica`: 836 en verde; `bun test`: 182 en verde; `chordpro.js` compilado con esbuild en el commit. Recorrido entero en Chrome local con capturas vistas (C919, C921, C922).
+
+### Anti-claims
+
+- Una canción sin variante enseña exactamente el mismo resumen que antes (diff del corpus vacío).
+- La variante no copia la letra: guarda solo el texto del resumen; el ChordPro sigue siendo la única fuente de la letra.
+- Ningún alumno puede guardar ni borrar una variante.
+- Nada se empuja ni se despliega sin el «despliega» de Jesús.
+
+### Out of scope
+
+- Variantes por persona o varias variantes por canción.
+- Editar en grados: el editor es siempre en acordes.
+- El artículo de la canción (`recurso.html`), que no tiene resumen.
+
+### Log
+
+
+## Fase 128 — Canciones: ver lo propuesto, quién lo propuso y, en votación, el ranking con quién vota (2026-11-30) · EN CURSO
+
+**Goal (literal de Jesús, 2026-11-30):** «en https://apps.iesmartinabescos.es/songs/6/ Querría poder ver las canciones que se han propuesto hasta ahora, quién las ha propuesto y si ya hemos pasado la fase de votación, las canciones ordenadas por mayor número de votos y quién las está votando».
+
+**Vision.** La página de una encuesta (`/songs/<id>/`) solo enseñaba fechas y botones. Ahora quien la gestiona abre la página y ve debajo la lista de canciones propuestas con quién propuso cada una; en cuanto la encuesta entra en votación (y al terminar), la misma lista pasa a ser el ranking: ordenada por votos, con el número y los nombres de quien ha votado cada canción. Sirve para seguir la encuesta mientras está viva, sin esperar a los resultados finales.
+
+**Decisión sin preguntar (bandera de ambigüedad).** Lo ven **solo quien creó la encuesta y los superusuarios** (`Survey.can_be_managed_by`, los mismos que la cambian de fase). Enseñar al alumnado quién vota qué rompe el voto secreto y empuja el voto mientras la votación está abierta. Si Jesús quiere que el alumnado vea la lista (sin nombres o con ellos), se abre después.
+
+**IDs.** Empiezo en C930 y dejo C925–C929 libres para la fase 127, que está en curso en otra sesión.
+
+### Claims
+
+- [ ] **C930** — Quien gestiona la encuesta ve en `/songs/<id>/` todas las canciones propuestas, cada una con título, artista y quién la propuso (nombre; si no hay, nombre y apellidos; si no, el correo). Una canción que han propuesto dos personas sale una vez con los dos nombres. *Falsador: pytest.*
+- [ ] **C931** — En votación y terminada, la lista va ordenada por votos de más a menos (empate: por título), con el puesto, el número de votos y quién ha votado cada canción; los empates comparten puesto. En propuestas (y sin empezar) no se enseñan votos y el orden es el de llegada. *Falsador: pytest con votos y empates.*
+- [ ] **C932** — Nadie más ve nombres: ni un alumno, ni otro profesor que no la creó, ni alguien sin sesión. Su página es la de antes. *Falsador: pytest que busca los nombres en el HTML.*
+- [ ] **C933** — El número de consultas no crece con el número de canciones (sin N+1). *Falsador: pytest que cuenta consultas con 2 y con 8 canciones.*
+- [ ] **C934** — Entrega: pytest de `songs_ranking` en verde y, en Chrome local, la página de una encuesta terminada (ranking con votantes) y la de una en propuestas, con capturas vistas. *Falsador: pytest y capturas.*
+
+### Anti-claims
+
+- El alumnado no ve quién ha votado qué (el voto sigue siendo secreto para ellos).
+- Sin migraciones: no cambia ningún modelo.
+- Los botones de la página (proponer, avanzar a votación, volver a propuestas, resultados finales) siguen igual.
+- Nada se empuja ni se despliega sin el «despliega» de Jesús.
+
+### Fuera de alcance
+
+- La página de resultados finales (`/songs/<id>/results/`), que no cambia.
+- Ver la lista desde la pantalla de proponer o de votar.
+
+### Log
+
+- 2026-11-30 · La vista ya calculaba propuestas y votos para esta página, pero la plantilla no los usaba desde que se quitaron los botones de votar de aquí. No reaprovecho ese contexto: añado uno nuevo solo para quien gestiona, así no cambia nada de lo que ven los demás.
+- 2026-11-30 · La base local no tiene la encuesta 6; compruebo con la 5 («Canciones tercer trimestre», terminada, 29 propuestas y 36 votos) y con una encuesta de prueba en propuestas creada solo en local.
+
+- **2026-11-30 — Construida.** `LetraConAcordes` gana `resumen` y `resumen_huella` (`guardar_resumen`, `resumen_desfasado`); ruta `clases:resumen_de_letra_guardar` con `es_profesor`, como la del tamaño. `resumen_acordes.js`: `leerVariante`, `escribirVariante` y `resumenEscrito`; `resumenHtml` pinta la variante si la hay. `chordpro.js`: `abrirEditorResumen`, con el mismo aspecto que el editor de la letra (texto a la izquierda y vista previa a la derecha en la vista y el tono que se ven), y `resumenComoTexto`. En el visor, el ✎ Editar del panel, «escrito a mano» y el aviso de letra cambiada salen solo para el profesorado; `tono_de_clase` se lee ahora antes del visor.
+- **Decisión: guardar el calculado tal cual no crea variante.** Así la canción sigue recibiendo las mejoras del cálculo, y el profesor no tiene que acordarse de borrarla.
+- **Conjeturado → refutado → aprendido (C917).** Conjeturé que leer lo escrito devolvería las mismas filas que el cálculo. El test lo refutó: las filas de repetición calculadas llevan dentro las vueltas de la sección repetida, que no se pintan, y la variante no las tiene. **Criterio ahora:** mismas filas visibles y el mismo HTML pintado, que es lo que se ve.
+- **Conjeturado → refutado → aprendido (C923).** Conjeturé que Esc era del editor porque escucha en `document` en fase de captura. En Chrome, Esc con el editor abierto **salió de la página** (a `/my-library/todo/`) y perdió lo escrito: la pantalla completa (`viewer.html`) escucha Esc en `window`, que va antes. Arreglo: el Esc del visor, que también está en `window` y va primero, ve si hay un editor abierto, para el evento y llama a su `cerrar()`, que pregunta si hay cambios.
+- 🧹 CLASS-SWEEP: Esc de un editor que se escapa a la página de fuera — 2 editores (`abrirEditor` de la letra y `abrirEditorResumen`) × 3 páginas que incluyen el visor (`rg -n Escape`): en `viewer.html` fallaban **los dos** (el de la letra ya fallaba antes de esta fase), y los dos quedan arreglados y comprobados en Chrome; en `study_viewer.html` y `present.html` el Esc de la página escucha en `document` sin captura, así que no llegaba a ejecutarse, y ahora el visor lo para antes (comprobado leyendo el código, no en el navegador).
+- **Diez mutaciones**, aplicadas y deshechas con `cmp`: siete en el lector y el escritor (sin filas de repetición, «x» pegado a un acorde, nombre hasta el primer «:», sin «(N vueltas)», variante ignorada, «sin nombre» literal, sin «↻») y tres en el servidor (sin `es_profesor`, nunca desfasado, ✎ para todos). Cada una la caza al menos un test.
+- **Sin segunda mirada de fuera (Forge/Grok)**: el cambio es aditivo, solo lo guarda el profesorado y lo cubren las propiedades, las mutaciones y el recorrido en Chrome.
+- **Datos de prueba en local, borrados:** `profe127@example.test`, `alumna127@example.test`, sus dos sesiones y el grupo `PRUEBA-127`. La variante de «Al cantar» quedó borrada con «Volver al automático». La copia de las letras del scratchpad, borrada.
+- **Commit local, sin push.** Lleva la migración aditiva `musica.0017_fase_127`, que se aplica con el próximo «despliega».
