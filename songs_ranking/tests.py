@@ -355,3 +355,24 @@ def test_la_migracion_oculta_las_terminadas_y_solo_esas(profe):
         survey.refresh_from_db()
         assert survey.hidden is (fase == "completed"), fase
     assert Survey.objects.count() == len(FASES)
+
+
+# --- El reproductor de Spotify -----------------------------------------------
+
+
+def test_todos_los_reproductores_de_spotify_redondean_como_spotify():
+    """Spotify redondea su reproductor a 12 px por dentro del iframe: un iframe
+    con menos radio, o sin él, deja ver sus esquinas blancas (fase 121)."""
+    import re
+    from pathlib import Path
+
+    plantillas = Path(__file__).parent / "templates"
+    iframes = [
+        (ruta.name, etiqueta)
+        for ruta in plantillas.rglob("*.html")
+        for etiqueta in re.findall(r"<iframe[^>]*open\.spotify\.com/embed[^>]*>", ruta.read_text(), re.S)
+    ]
+    assert len(iframes) == 4
+    for nombre, etiqueta in iframes:
+        assert 'style="border-radius:12px"' in etiqueta, nombre
+        assert "rounded-" not in etiqueta, nombre

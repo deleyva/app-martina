@@ -39,7 +39,8 @@
                 height="80" 
                 frameborder="0" 
                 allowtransparency="true" 
-                allow="encrypted-media"></iframe>
+                allow="encrypted-media"
+                  style="border-radius:12px"></iframe>
           </div>
           
           {% include "songs_ranking/partials/vote_actions.html" with song=proposal.song vote_count=vote_counts|get_item:proposal.song.id|default:"0" %}

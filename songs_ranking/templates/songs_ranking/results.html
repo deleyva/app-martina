@@ -98,7 +98,7 @@
                       <iframe src="https://open.spotify.com/embed/track/{{ item.song.spotify_id }}?utm_source=generator&theme=0"
                               width="100%" height="80" frameborder="0"
                               allowtransparency="true" allow="encrypted-media"
-                              class="max-w-xs rounded-lg"></iframe>
+                              class="max-w-xs" style="border-radius:12px"></iframe>
                     {% else %}
                       <span class="text-base-content/50">No preview available</span>
                     {% endif %}
@@ -157,7 +157,7 @@
                     <iframe src="https://open.spotify.com/embed/track/{{ item.song.spotify_id }}?utm_source=generator&theme=0"
                             width="100%" height="80" frameborder="0"
                             allowtransparency="true" allow="encrypted-media"
-                            class="rounded-lg"></iframe>
+                            style="border-radius:12px"></iframe>
                   </div>
                 {% endif %}
               </div>
