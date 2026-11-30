@@ -1861,11 +1861,15 @@ class BandaDeGrupo(models.Model):
         {"turnos": [
             {"plazas": ["bateria", "ukebajo", ...],    # claves de banda.PUESTOS
              "alumnos": [12, null, ...],               # una casilla por plaza
-             "fijadas": [0]},                          # plazas puestas a mano
+             "fijadas": [0],                           # plazas puestas a mano
+             "cancion": {"clave": "p345", "titulo": "Zombie"}},  # fase 122, opcional
         ]}
 
-    El turno vigente no se guarda: sale de contar las sesiones cerradas
-    (`banda.posicion`), más el `ajuste` que se haya hecho a mano.
+    **Desde la fase 122 la banda va por canciones.** Cada turno es de una
+    canción y la B enseña el turno de la canción que está en pantalla. Ya no
+    hay «turno vigente»: `sesiones_por_turno`, `empieza`, `cuenta` y
+    `ajuste` se quedan en la base sin uso. Lo que se tocó contando sesiones,
+    antes del cambio, lo guarda `turnos_previos`.
     """
 
     ROTACION = "rotacion"
@@ -1894,6 +1898,11 @@ class BandaDeGrupo(models.Model):
         default=0, help_text="Sesiones sumadas o restadas a mano al recuento"
     )
     plan = models.JSONField(default=dict, blank=True)
+    # Fase 122: los turnos que ya se habían tocado cuando la banda pasó a ir por
+    # canciones (los primeros N). Generar no los mueve.
+    turnos_previos = models.PositiveSmallIntegerField(
+        default=0, verbose_name="Turnos tocados antes de ir por canciones"
+    )
     # Fase 98: en qué anillo está cada alumno. Sin entrada, rota sin vetos.
     #   {"<id>": {"anillo": "rota" | "fijo" | "fuera",
     #             "puestos": ["electrica", "espanola"],   # fijo: por orden de preferencia
@@ -1985,6 +1994,9 @@ class CambioDeHoy(models.Model):
     session = models.ForeignKey(
         ClassSession, on_delete=models.CASCADE, related_name="cambios_de_banda"
     )
+    # Fase 122: una clase con dos canciones tiene dos bandas. Vacío en los
+    # cambios de antes, que ya no se enseñan.
+    turno = models.PositiveSmallIntegerField(null=True, blank=True)
     plaza = models.PositiveSmallIntegerField()
     alumno = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
@@ -1992,6 +2004,6 @@ class CambioDeHoy(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = ["session", "plaza"]
+        unique_together = ["session", "turno", "plaza"]
         verbose_name = "Cambio de banda de un día"
         verbose_name_plural = "Cambios de banda de un día"

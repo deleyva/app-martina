@@ -39,7 +39,7 @@
   <div class="reglas">
     <ol>
       {% if banda.modo == "rotacion" %}
-        <li>Un turno {% if banda.sesiones_por_turno == 1 %}es una sesión{% else %}son {{ banda.sesiones_por_turno }} sesiones{% endif %} en el aula de música. En cada turno, {{ banda.puestos|length }} tocan en la banda; los demás, ukelele, xilófono o coros.</li>
+        <li>Cada turno es una canción: siempre que suena esa canción, toca su banda. En cada turno, {{ banda.puestos|length }} tocan en la banda; los demás, ukelele, xilófono o coros.</li>
         {% if datos.fijos_por_puesto or datos.de_fuera %}
           <li>Los que rotan pasáis todos por la banda antes de que nadie repita.</li>
         {% else %}
@@ -47,11 +47,10 @@
         {% endif %}
         <li>Nadie toca el mismo instrumento dos turnos seguidos, y se busca que cada vez sea uno nuevo.</li>
       {% else %}
-        <li>Un turno {% if banda.sesiones_por_turno == 1 %}es una sesión{% else %}son {{ banda.sesiones_por_turno }} sesiones{% endif %}. Todos tocáis siempre; en cada turno, dos os cambiáis el instrumento.</li>
+        <li>Cada turno es una canción. Todos tocáis siempre; de una canción a la siguiente, dos os cambiáis el instrumento.</li>
         <li>Se cambian los dos que más os acercan a haberlo tocado todo.</li>
         <li>El cambio se hace en una canción que ya domináis.</li>
       {% endif %}
-      <li>El último día del turno, el que sale enseña su parte al que entra.</li>
       <li>Si alguien falta, toca quien tuvo ese instrumento el turno anterior.</li>
       <li>Se puede pedir un intercambio: se habla conmigo y queda apuntado. El turno no es premio ni castigo.</li>
     </ol>
@@ -81,7 +80,7 @@
     <tbody>
       {% for col in datos.columnas %}
         <tr>
-          <th>{{ col.turno }}</th>
+          <th>{{ col.turno }}{% if col.cancion %}<br><small>{{ col.cancion.titulo }}</small>{% endif %}</th>
           {% for c in col.casillas %}
             <td title="{{ c.etiqueta }}">{{ c.nombre|default:"—" }}</td>
           {% endfor %}
@@ -89,7 +88,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="pie">Un turno empieza cuando se cierran las sesiones del anterior: si un día no hay música, el turno espera.</p>
+  <p class="pie">El turno va con la canción: cuando vuelve una canción, vuelve su banda.</p>
 
   <div class="salto"></div>
   <h1>Tus turnos</h1>

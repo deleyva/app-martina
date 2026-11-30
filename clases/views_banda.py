@@ -7,7 +7,6 @@ banda de hoy habla JSON con el panel de `present.html`.
 """
 
 import json
-from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -96,7 +95,6 @@ def banda_rejilla(request, group_id):
             "papeles_resto": [bandas.PAPELES[c] for c in bandas.PREFERIBLES],
             "versiones": bandas.versiones(banda),
             "modos": BandaDeGrupo.MODOS,
-            "cuentas": BandaDeGrupo.CUENTAS,
             "alumnos_dialogo": [
                 {"id": a["id"], "nombre": a["nombre"], "turnos": len(a["turnos"])} for a in datos["alumnos"]
             ],
@@ -128,15 +126,10 @@ def banda_configurar(request, group_id):
             banda,
             modo=request.POST.get("modo"),
             puestos=puestos,
-            sesiones_por_turno=request.POST.get("sesiones_por_turno"),
             turnos=request.POST.get("turnos"),
-            empieza=date.fromisoformat(request.POST.get("empieza") or ""),
-            cuenta=request.POST.get("cuenta"),
             autor=request.user,
         )
         messages.success(request, "Configuración guardada.")
-    except ValueError:
-        messages.error(request, "La fecha de inicio no es válida.")
     except ValidationError as e:
         _avisar(request, e)
     return _volver(grupo)
@@ -178,7 +171,7 @@ def banda_alumnos(request, group_id):
         banda = bandas.configurar_alumnos(banda, alumnos, autor=request.user)
         messages.success(
             request,
-            "Guardado. Los turnos que no han empezado se han vuelto a generar."
+            "Guardado. Los turnos sin tocar se han vuelto a generar."
             if banda.regenerada
             else "Guardado. Los turnos no se han movido.",
         )
@@ -195,7 +188,7 @@ def banda_generar(request, group_id):
     banda = _banda_o_404(grupo)
     try:
         bandas.generar(banda, autor=request.user, motivo=request.POST.get("motivo", ""))
-        messages.success(request, "Curso generado. Lo fijado y lo ya jugado no se ha movido.")
+        messages.success(request, "Curso generado. Lo fijado (📌) y los turnos ya tocados no se han movido.")
     except ValidationError as e:
         _avisar(request, e)
     return _volver(grupo)
@@ -225,11 +218,28 @@ def banda_casilla(request, group_id):
 @login_required
 @user_passes_test(es_profesor)
 @require_POST
-def banda_ajustar(request, group_id):
+def banda_cancion(request, group_id):
+    """La canción de un turno (fase 122): `cancion` es la clave de la página
+    (p123), o vacío para quitarla."""
     grupo = grupo_del_profesor(request.user, group_id)
     banda = _banda_o_404(grupo)
-    bandas.ajustar(banda, 1 if request.POST.get("hacia") == "adelante" else -1, autor=request.user)
-    return _volver(grupo)
+    turno = None
+    try:
+        turno = _entero(request.POST.get("turno"))
+        clave = request.POST.get("cancion") or ""
+        if clave and not (clave[:1] == "p" and clave[1:].isdigit()):
+            raise ValidationError("Esa canción no existe")
+        antes = bandas.poner_cancion(banda, turno, int(clave[1:]) if clave else None, autor=request.user)
+        if clave:
+            mensaje = f"Turno {turno}: canción puesta."
+            if antes:
+                mensaje += f" Era la del turno {antes}, que se queda sin canción."
+        else:
+            mensaje = f"Turno {turno}: sin canción."
+        messages.success(request, mensaje)
+    except ValidationError as e:
+        _avisar(request, e)
+    return _volver(grupo, turno)
 
 
 @login_required
@@ -241,7 +251,7 @@ def banda_restaurar(request, group_id, version_id):
     version = get_object_or_404(BandaVersion, pk=version_id, banda=banda)
     try:
         bandas.restaurar(version, autor=request.user)
-        messages.success(request, "Vuelta a la versión elegida. Lo jugado desde entonces se queda como está.")
+        messages.success(request, "Vuelta a la versión elegida. Los turnos ya tocados se quedan como están.")
     except ValidationError as e:
         _avisar(request, e)
     return _volver(grupo)
@@ -308,16 +318,21 @@ def banda_hoy_resto(request, pk):
 @user_passes_test(es_profesor)
 @require_POST
 def banda_hoy_cambio(request, pk):
-    """Cuerpo JSON: {plaza, alumno}. `alumno` null devuelve la plaza a su titular."""
+    """Cuerpo JSON: {plaza, alumno, item}. `alumno` null devuelve la plaza a su
+    titular. `item` es el elemento en pantalla: su canción dice de qué turno es
+    la plaza (fase 122)."""
     session = _sesion_del_profesor(request, pk)
     try:
         cuerpo = json.loads(request.body or b"{}")
+        if not isinstance(cuerpo, dict):
+            raise ValidationError("El cuerpo tiene que ser un objeto")
         alumno = cuerpo.get("alumno")
         if alumno is not None and (isinstance(alumno, bool) or not isinstance(alumno, int)):
             raise ValidationError("El alumno tiene que ser un id")
-        bandas.cambiar_hoy(session, cuerpo.get("plaza"), alumno)
+        item = _item_de(session, cuerpo.get("item"))
+        bandas.cambiar_hoy(session, cuerpo.get("plaza"), alumno, item)
     except ValueError:
         return JsonResponse({"errores": ["El cuerpo no es JSON"]}, status=422)
     except ValidationError as e:
         return JsonResponse({"errores": e.messages}, status=422)
-    return JsonResponse(_hoy(session, _item_de(session, cuerpo.get("item"))))
+    return JsonResponse(_hoy(session, item))

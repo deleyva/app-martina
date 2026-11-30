@@ -457,7 +457,7 @@ urlpatterns = [
     path("groups/<int:group_id>/banda/alumnos/", views_banda.banda_alumnos, name="banda_alumnos"),
     path("groups/<int:group_id>/banda/generar/", views_banda.banda_generar, name="banda_generar"),
     path("groups/<int:group_id>/banda/casilla/", views_banda.banda_casilla, name="banda_casilla"),
-    path("groups/<int:group_id>/banda/ajustar/", views_banda.banda_ajustar, name="banda_ajustar"),
+    path("groups/<int:group_id>/banda/cancion/", views_banda.banda_cancion, name="banda_cancion"),
     path(
         "groups/<int:group_id>/banda/restaurar/<int:version_id>/",
         views_banda.banda_restaurar,

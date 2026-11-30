@@ -47,38 +47,31 @@
     </div>
   {% else %}
 
-    {# Dónde estamos y qué hará «Generar». #}
+    {# Fase 122: la banda va por canciones. Qué hará «Generar». #}
     <div class="flex flex-wrap items-center gap-3 my-3 p-3 rounded-lg bg-base-200" id="estado-banda">
       <div>
-        <span class="font-semibold">Turno {{ datos.posicion.turno }}</span>,
-        sesión {{ datos.posicion.sesion }} de {{ datos.posicion.sesiones_por_turno }}.
+        <span class="font-semibold">Cada turno es de una canción.</span>
         <span class="text-base-content/70">
-          {% if banda.cuenta == "musica" %}Cuentan las sesiones cerradas en el aula de música{% else %}Cuentan todas las sesiones cerradas{% endif %}
-          desde el {{ banda.empieza|date:"j/n/Y" }}.
+          En clase, la B enseña la banda del turno de la canción que está en pantalla.
+          {{ datos.con_cancion }} de {{ datos.columnas|length }} turnos tienen canción.
+          {% if datos.tocados %}Ya tocados, y «Generar» no los mueve: {% for n in datos.tocados %}T{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
         </span>
       </div>
-      <form method="post" action="{% url 'clases:banda_ajustar' group.pk %}" class="flex gap-1">
-        {% csrf_token %}
-        <button type="submit" name="hacia" value="atras" class="btn btn-xs btn-ghost"
-                title="Volver al principio de este turno, o al anterior">◀ Atrasar</button>
-        <button type="submit" name="hacia" value="adelante" class="btn btn-xs btn-ghost"
-                title="Pasar al turno siguiente: para el día que no se pasó lista">Adelantar ▶</button>
-      </form>
       <span class="flex-1"></span>
       <form method="post" action="{% url 'clases:banda_generar' group.pk %}" class="flex gap-2 items-center">
         {% csrf_token %}
         <input type="text" name="motivo" class="input input-bordered input-sm w-48" placeholder="Por qué (opcional)">
         <button type="submit" class="btn btn-primary btn-sm" id="generar"
-                title="Rellena desde el turno {{ datos.libre }}. No mueve lo fijado (📌) ni lo ya jugado.">
-          Generar el curso desde el turno {{ datos.libre }}
+                title="Rehace los turnos que aún no se han tocado. No mueve lo fijado (📌) ni los turnos cuya canción ya ha salido en clase.">
+          Generar los turnos sin tocar
         </button>
       </form>
     </div>
 
     {% if datos.sin_plaza_en_intercambio %}
       <div class="alert alert-warning my-2 py-2">
-        En intercambio nadie sale, pero hay {{ datos.sin_plaza_en_intercambio|length }} sin plaza en el turno
-        {{ datos.posicion.turno }}: añade plazas o pasa la banda a rotación.
+        En intercambio nadie sale, pero hay {{ datos.sin_plaza_en_intercambio|length }} sin plaza en el
+        primer turno por tocar: añade plazas o pasa la banda a rotación.
       </div>
     {% endif %}
 
@@ -107,8 +100,21 @@
           <tr>
             <th class="bg-base-200 sticky left-0 z-10">Puesto</th>
             {% for col in datos.columnas %}
-              <th id="turno-{{ col.turno }}" class="text-center {% if col.vigente %}bg-primary text-primary-content{% elif col.jugado %}bg-base-200 text-base-content/50{% endif %}">
-                T{{ col.turno }}{% if col.vigente %} · ahora{% endif %}
+              <th id="turno-{{ col.turno }}" class="text-center {% if col.tocado %}bg-base-200{% endif %}">
+                <div>
+                  T{{ col.turno }}
+                  {% if col.tocado %}<span class="badge badge-ghost badge-xs" title="Generar no mueve este turno">{% if col.cancion %}ya ha sonado{% else %}tocado{% endif %}</span>{% endif %}
+                </div>
+                <form method="post" action="{% url 'clases:banda_cancion' group.pk %}" class="cancion-turno">
+                  {% csrf_token %}
+                  <input type="hidden" name="turno" value="{{ col.turno }}">
+                  <select name="cancion" class="select select-bordered select-xs w-32 font-normal" title="La canción del turno {{ col.turno }}" aria-label="La canción del turno {{ col.turno }}">
+                    <option value="">— sin canción —</option>
+                    {% for c in datos.canciones %}
+                      <option value="{{ c.clave }}" {% if col.cancion and col.cancion.clave == c.clave %}selected{% endif %}>{{ c.titulo }}{% if c.turno and c.turno != col.turno %} · ya en T{{ c.turno }}{% endif %}</option>
+                    {% endfor %}
+                  </select>
+                </form>
               </th>
             {% endfor %}
           </tr>
@@ -123,13 +129,13 @@
                 {% endif %}
               </th>
               {% for col, c in fila.casillas %}
-                <td class="p-0.5 text-center {% if col.vigente %}bg-primary/10{% endif %}">
+                <td class="p-0.5 text-center">
                   {% if c %}
                     <button type="button"
-                            class="casilla btn btn-xs w-full justify-center font-normal whitespace-nowrap {% if col.jugado %}btn-disabled opacity-60{% elif c.alumno %}btn-ghost{% else %}btn-outline border-dashed{% endif %}"
+                            class="casilla btn btn-xs w-full justify-center font-normal whitespace-nowrap {% if c.alumno %}btn-ghost{% else %}btn-outline border-dashed{% endif %}"
                             data-turno="{{ col.turno }}" data-plaza="{{ c.plaza }}" data-alumno="{{ c.alumno|default_if_none:'' }}"
                             data-etiqueta="{{ c.icono }} {{ c.etiqueta }}" data-fijada="{{ c.fijada|yesno:'1,0' }}"
-                            {% if col.jugado %}disabled title="Turno ya jugado"{% else %}title="{{ c.etiqueta }}"{% endif %}>
+                            title="{{ c.etiqueta }}">
                       {% if c.fijada %}📌 {% elif c.fijo %}🔒 {% endif %}{{ c.nombre|default:"—" }}
                     </button>
                   {% endif %}
@@ -177,24 +183,8 @@
             </select>
           </label>
           <label class="form-control">
-            <span class="label-text font-semibold">Qué sesiones hacen avanzar el turno</span>
-            <select name="cuenta" class="select select-bordered select-sm">
-              {% for clave, nombre in cuentas %}
-                <option value="{{ clave }}" {% if clave == banda.cuenta %}selected{% endif %}>{{ nombre }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="form-control">
-            <span class="label-text font-semibold">Sesiones por turno</span>
-            <input type="number" name="sesiones_por_turno" min="1" max="10" value="{{ banda.sesiones_por_turno }}" class="input input-bordered input-sm w-24">
-          </label>
-          <label class="form-control">
             <span class="label-text font-semibold">Turnos del curso</span>
             <input type="number" name="turnos" min="1" max="40" value="{{ banda.turnos }}" class="input input-bordered input-sm w-24">
-          </label>
-          <label class="form-control">
-            <span class="label-text font-semibold">Cuenta sesiones desde</span>
-            <input type="date" name="empieza" value="{{ banda.empieza|date:'Y-m-d' }}" class="input input-bordered input-sm w-44">
           </label>
           <div class="md:col-span-2">
             <span class="label-text font-semibold">Plazas de cada puesto</span>
@@ -209,8 +199,8 @@
             </div>
           </div>
           <div class="md:col-span-2 text-sm text-base-content/70">
-            Cambiar el modo, las plazas o el número de turnos rehace los turnos que aún no han empezado
-            (lo fijado que siga cabiendo se conserva). Cambiar las sesiones por turno no mueve el turno de ahora.
+            Cambiar el modo, las plazas o el número de turnos rehace los turnos que aún no se han tocado
+            (se conservan sus canciones y lo fijado que siga cabiendo).
           </div>
           <div class="md:col-span-2">
             <button type="submit" class="btn btn-sm btn-primary" id="guardar-config">Guardar la configuración</button>
@@ -281,7 +271,7 @@
           </div>
           <div class="ba-guardar">
             <button type="submit" class="btn btn-sm btn-primary" id="guardar-alumnos">Guardar</button>
-            <span class="text-sm text-base-content/70">Si cambias quién rota, quién es fijo o los puestos, se vuelven a generar los turnos que no han empezado. Cambiar solo ukelele o xilófono no mueve ningún turno.</span>
+            <span class="text-sm text-base-content/70">Si cambias quién rota, quién es fijo o los puestos, se vuelven a generar los turnos que aún no se han tocado. Cambiar solo ukelele o xilófono no mueve ningún turno.</span>
           </div>
         </form>
       </div>
@@ -344,6 +334,11 @@
     <script>
     (function() {
       var alumnos = JSON.parse(document.getElementById('alumnos-banda').textContent);
+
+      // Fase 122: elegir la canción de un turno la guarda al momento.
+      document.querySelectorAll('.cancion-turno select').forEach(function(s) {
+        s.addEventListener('change', function() { s.form.submit(); });
+      });
       var dialogo = document.getElementById('dialogo-casilla');
       var lista = document.getElementById('dialogo-alumnos');
 

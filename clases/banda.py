@@ -8,8 +8,11 @@ Dos datos que cambian a ritmos distintos, y la app los cruza:
 
 - **El plan**: quién está en cada plaza en cada turno. Se genera una vez, con
   la regla justa, y se corrige a mano en la rejilla.
-- **El turno vigente**: no se guarda. Sale de contar las sesiones cerradas
-  (en el aula de música, o todas), más el ajuste hecho a mano.
+- **La canción de cada turno** (fase 122): cada turno es de una canción y
+  cada canción de un turno. La B enseña la banda del turno de la canción que
+  está en pantalla, así que el turno no avanza con las sesiones: va con la
+  canción. Antes contaba sesiones cerradas; lo que se tocó así lo guarda
+  `turnos_previos`.
 
 Dos reglas de reparto:
 
@@ -39,16 +42,18 @@ excepciones, coros incluidos (`RepartoDeCancion`).
 import random
 from dataclasses import dataclass
 
+import re
+
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from clases.models import BandaDeGrupo
 from clases.models import BandaVersion
 from clases.models import CambioDeHoy
-from clases.models import ClassSession
+from clases.models import ClassSessionItem
 from clases.models import RepartoDeCancion
 
 
@@ -195,69 +200,139 @@ def banda_de(group):
 
 
 # -----------------------------------------------------------------------------
-# El turno vigente
+# La canción de cada turno (fase 122)
 # -----------------------------------------------------------------------------
 
-
-def _sesiones_que_cuentan(banda):
-    qs = ClassSession.objects.filter(
-        group_id=banda.group_id, closed_at__isnull=False, date__gte=banda.empieza
-    )
-    if banda.cuenta == BandaDeGrupo.CUENTA_MUSICA:
-        qs = qs.filter(pase_de_lista__aula="musica")
-    return qs
+_CLAVE_DE_PAGINA = re.compile(r"p[1-9][0-9]*")
 
 
-def cuenta_la_sesion(banda, session):
-    """Si esta sesión, al cerrarse, hace avanzar el turno."""
-    if session.date < banda.empieza:
-        return False
-    if banda.cuenta == BandaDeGrupo.CUENTA_TODAS:
-        return True
-    pase = getattr(session, "pase_de_lista", None)
-    return pase is not None and pase.aula == "musica"
+def clave_de_pagina(page_id):
+    return f"p{page_id}"
 
 
-@dataclass(frozen=True)
-class Posicion:
-    turno: int  # 1, 2, …
-    sesion: int  # en qué sesión del turno: 1 … sesiones_por_turno
-    sesiones_por_turno: int
+def pagina_de(item):
+    """El id de la página de la canción de un elemento de sesión, o None.
 
-    @property
-    def es_relevo(self):
-        """La última sesión del turno: el que sale enseña al que entra."""
-        return self.sesion == self.sesiones_por_turno
-
-    @property
-    def empezado(self):
-        return self.sesion > 1
-
-
-def _posicion(sesiones, banda):
-    pos = max(0, sesiones + banda.ajuste)
-    spt = banda.sesiones_por_turno
-    return Posicion(turno=pos // spt + 1, sesion=pos % spt + 1, sesiones_por_turno=spt)
-
-
-def posicion(banda, session=None):
-    """Dónde estamos: la siguiente sesión que se dé, o la sesión que se pase.
-
-    Para una sesión cuenta lo cerrado ANTES que ella, así que una sesión ya
-    cerrada sigue viéndose en su turno.
+    Su página de origen; si se añadió sin ella y es una letra con acordes, la
+    página de esa letra. Así la partitura, la letra y el vídeo de una canción
+    llevan a la misma banda.
     """
-    qs = _sesiones_que_cuentan(banda)
-    if session is not None:
-        qs = qs.exclude(pk=session.pk).filter(
-            Q(date__lt=session.date) | Q(date=session.date, pk__lt=session.pk)
-        )
-    return _posicion(qs.count(), banda)
+    from musica.models import LetraConAcordes
+
+    if item is None:
+        return None
+    if item.source_page_id:
+        return item.source_page_id
+    objeto = item.content_object
+    return objeto.page_id if isinstance(objeto, LetraConAcordes) else None
 
 
-def primer_turno_libre(banda):
-    """El primero que aún no ha empezado: desde ahí, generar puede mover a cualquiera."""
-    p = posicion(banda)
-    return p.turno + 1 if p.empezado else p.turno
+def _clave_del_turno(turno):
+    return (turno.get("cancion") or {}).get("clave")
+
+
+def turno_de(banda, item):
+    """El número del turno cuya canción es la del elemento, o None."""
+    pagina = pagina_de(item)
+    if pagina is None:
+        return None
+    clave = clave_de_pagina(pagina)
+    for n, turno in enumerate(banda.plan.get("turnos", []), start=1):
+        if _clave_del_turno(turno) == clave:
+            return n
+    return None
+
+
+def _paginas_en_sesiones(group, hasta=None):
+    """Ids de las páginas que han salido en las sesiones del grupo (hasta esa fecha, si se da)."""
+    from musica.models import LetraConAcordes
+
+    items = ClassSessionItem.objects.filter(session__group=group)
+    if hasta is not None:
+        items = items.filter(session__date__lte=hasta)
+    paginas = set(items.filter(source_page__isnull=False).values_list("source_page_id", flat=True))
+    letras = items.filter(
+        source_page__isnull=True, content_type=ContentType.objects.get_for_model(LetraConAcordes)
+    ).values_list("object_id", flat=True)
+    paginas |= set(LetraConAcordes.objects.filter(pk__in=list(letras)).values_list("page_id", flat=True))
+    return paginas
+
+
+def tocados(banda, hoy=None):
+    """Los turnos que «Generar» no mueve.
+
+    Los que ya se habían tocado contando sesiones (`turnos_previos`) y los de
+    las canciones que han salido en una sesión del grupo de hoy o anterior: el
+    alumnado ya se sabe su parte. Una canción que solo está en una sesión
+    preparada para otro día no protege su turno.
+    """
+    turnos = banda.plan.get("turnos", [])
+    previos = set(range(1, min(banda.turnos_previos, len(turnos)) + 1))
+    salidas = {clave_de_pagina(p) for p in _paginas_en_sesiones(banda.group, hoy or timezone.localdate())}
+    return previos | {n for n, turno in enumerate(turnos, start=1) if _clave_del_turno(turno) in salidas}
+
+
+def canciones_del_grupo(group):
+    """[(clave, título)] de las canciones con letra y acordes que tiene el grupo.
+
+    Primero las de sus libros activos, en el orden de la clase y del libro;
+    después las que han salido en sus sesiones sin estar en un libro. Es lo que
+    ofrece el desplegable de cada turno en la rejilla.
+    """
+    from wagtail.models import Page
+
+    from clases.libros_de_grupo import libros_activos
+    from musica.models import RecursoPage
+    from my_library.libros import capitulos_de
+
+    vistas, salida = set(), []
+
+    def anotar(pagina):
+        if not isinstance(pagina, Page) or pagina.pk in vistas:
+            return
+        if not (getattr(pagina, "chordpro", "") or "").strip():
+            return
+        vistas.add(pagina.pk)
+        salida.append((clave_de_pagina(pagina.pk), pagina.title))
+
+    for libro_del_grupo in libros_activos(group):
+        for capitulo in capitulos_de(libro_del_grupo.libro):
+            anotar(capitulo)
+    for pagina in RecursoPage.objects.filter(pk__in=_paginas_en_sesiones(group)).order_by("title"):
+        anotar(pagina)
+    return salida
+
+
+@transaction.atomic
+def poner_cancion(banda, turno, page_id, autor=None):
+    """Da al turno la canción de esa página; `page_id` None se la quita.
+
+    Una canción solo tiene un turno: si ya era de otro, pasa a este. Devuelve
+    el turno del que salió, o None.
+    """
+    from wagtail.models import Page
+
+    banda = BandaDeGrupo.objects.select_for_update().get(pk=banda.pk)
+    turnos = [dict(x) for x in banda.plan["turnos"]]
+    if not 1 <= turno <= len(turnos):
+        raise ValidationError(f"No hay turno {turno}")
+    if page_id is None:
+        turnos[turno - 1].pop("cancion", None)
+        _guardar(banda, {"turnos": turnos}, autor, BandaVersion.CASILLA, f"Turno {turno}: sin canción")
+        return None
+    pagina = Page.objects.filter(pk=page_id).first()
+    if pagina is None:
+        raise ValidationError("Esa canción no existe")
+    clave = clave_de_pagina(pagina.pk)
+    antes = None
+    for n, otro in enumerate(turnos, start=1):
+        if n != turno and _clave_del_turno(otro) == clave:
+            otro.pop("cancion", None)
+            antes = n
+    turnos[turno - 1]["cancion"] = {"clave": clave, "titulo": pagina.title[:255]}
+    texto = f"Turno {turno}: «{pagina.title}»" + (f" (antes, del turno {antes})" if antes else "")
+    _guardar(banda, {"turnos": turnos}, autor, BandaVersion.CASILLA, texto)
+    return antes
 
 
 # -----------------------------------------------------------------------------
@@ -277,8 +352,8 @@ def _ids_del_grupo(group, solo_activos):
 def validar(plan, banda):
     """El plan limpio, o `ValidationError` con todos los fallos.
 
-    En los turnos ya jugados se admite a quien se dio de baja después: es lo
-    que pasó. Del vigente en adelante, solo matrícula activa.
+    En los turnos tocados se admite a quien se dio de baja después: es lo que
+    pasó. En los demás, solo matrícula activa. Cada canción, en un solo turno.
     """
     if not isinstance(plan, dict) or not isinstance(plan.get("turnos"), list):
         raise ValidationError("El plan tiene que traer una lista de turnos")
@@ -287,9 +362,10 @@ def validar(plan, banda):
         raise ValidationError(f"De 1 a {MAX_TURNOS} turnos, no {len(turnos)}")
     activos = _ids_del_grupo(banda.group, solo_activos=True)
     alguna_vez = _ids_del_grupo(banda.group, solo_activos=False)
-    vigente = posicion(banda).turno
+    intocables = tocados(banda)
     errores = []
     limpios = []
+    canciones = {}
     for n, turno in enumerate(turnos, start=1):
         etiqueta = f"Turno {n}"
         if not isinstance(turno, dict):
@@ -309,7 +385,7 @@ def validar(plan, banda):
             errores.append(f"{etiqueta}: {len(alumnos)} alumnos para {len(plazas)} plazas")
             alumnos = alumnos[: len(plazas)]
         alumnos += [None] * (len(plazas) - len(alumnos))
-        permitidos = alguna_vez if n < vigente else activos
+        permitidos = alguna_vez if n in intocables else activos
         vistos = set()
         for a in alumnos:
             if a is None:
@@ -327,7 +403,19 @@ def validar(plan, banda):
             errores.append(f"{etiqueta}: plazas fijadas fuera de rango")
             fijadas = []
         fijadas = sorted({i for i in fijadas if alumnos[i] is not None})
-        limpios.append({"plazas": list(plazas), "alumnos": alumnos, "fijadas": fijadas})
+        limpio = {"plazas": list(plazas), "alumnos": alumnos, "fijadas": fijadas}
+        cancion = turno.get("cancion")
+        if cancion is not None:
+            clave = cancion.get("clave") if isinstance(cancion, dict) else None
+            titulo = str(cancion.get("titulo") or "")[:255] if isinstance(cancion, dict) else ""
+            if not isinstance(clave, str) or not _CLAVE_DE_PAGINA.fullmatch(clave):
+                errores.append(f"{etiqueta}: la canción no es una página")
+            elif clave in canciones:
+                errores.append(f"{etiqueta}: «{titulo}» ya es la canción del turno {canciones[clave]}")
+            else:
+                canciones[clave] = n
+                limpio["cancion"] = {"clave": clave, "titulo": titulo}
+        limpios.append(limpio)
     if errores:
         raise ValidationError(errores)
     return {"turnos": limpios}
@@ -344,18 +432,32 @@ def _guardar(banda, plan, autor, origen, motivo="", campos=()):
 def restaurar(version, autor=None):
     """Vuelve a una versión anterior. Es un guardado más: se puede deshacer.
 
-    Lo jugado desde entonces no se toca, y quien se ha dado de baja pierde sus
-    plazas futuras en vez de hacer fallar la vuelta.
+    Los turnos tocados se quedan como están ahora, y sus canciones también: si
+    la versión vieja tenía una de esas canciones en otro turno, allí se quita.
+    Quien se ha dado de baja pierde sus plazas en los demás.
     """
     banda = version.banda
     vieja = version.plan.get("turnos", [])
-    libre = primer_turno_libre(banda)
     actual = banda.plan["turnos"]
-    # Nunca más corto que lo jugado: una versión vieja con menos turnos no los borra.
+    intocables = tocados(banda)
+    largo = max(len(vieja), max(intocables, default=0))
     turnos = []
-    for i in range(max(len(vieja), min(libre - 1, len(actual)))):
-        turnos.append(actual[i] if i + 1 < libre and i < len(actual) else vieja[i])
-    plan = _sin_bajas({"turnos": turnos}, banda, desde=posicion(banda).turno)
+    for i in range(largo):
+        if (i + 1 in intocables or i >= len(vieja)) and i < len(actual):
+            turnos.append(dict(actual[i]))
+        else:
+            turnos.append(dict(vieja[i]))
+    reservadas = {_clave_del_turno(turnos[n - 1]) for n in intocables if n <= len(turnos)}
+    vistas = set()
+    for n, turno in enumerate(turnos, start=1):
+        clave = _clave_del_turno(turno)
+        if clave is None:
+            continue
+        if n not in intocables and (clave in reservadas or clave in vistas):
+            turno.pop("cancion", None)
+        else:
+            vistas.add(clave)
+    plan = _sin_bajas({"turnos": turnos}, banda, intocables)
     banda.turnos = len(turnos)
     fecha = timezone.localtime(version.created_at).strftime("%d/%m %H:%M")
     return _guardar(
@@ -364,12 +466,12 @@ def restaurar(version, autor=None):
     )
 
 
-def _sin_bajas(plan, banda, desde):
-    """Quita a quien ya no tiene matrícula activa de los turnos `desde` en adelante."""
+def _sin_bajas(plan, banda, intocables):
+    """Quita a quien ya no tiene matrícula activa de los turnos que no están tocados."""
     activos = _ids_del_grupo(banda.group, solo_activos=True)
     turnos = []
     for n, turno in enumerate(plan["turnos"], start=1):
-        if n < desde:
+        if n in intocables:
             turnos.append(turno)
             continue
         alumnos = [a if a in activos else None for a in turno["alumnos"]]
@@ -653,23 +755,26 @@ def _turno_intercambio(n, turno, fijos, anterior, historial, activos, bloqueos, 
 # -----------------------------------------------------------------------------
 
 
-def planificar(banda, desde, azar=random):
-    """El plan con los turnos `desde` en adelante generados de nuevo. No guarda.
+def planificar(banda, azar=random):
+    """El plan con los turnos no tocados generados de nuevo. No guarda.
 
-    Respeta las plazas fijadas. Del turno en curso, si `desde` lo deja atrás, no
-    se toca nada: eso lo hace `generar`, que sí rellena sus huecos.
+    Respeta las plazas fijadas. Los turnos tocados no se mueven, pero cuentan
+    para el reparto: quien ya ha tocado lleva esos turnos encima.
     """
     prefs = preferencias(banda)
     fuera = _fuera(banda)
     activos = [u.pk for u in alumnado(banda.group) if u.pk not in fuera]
-    activos_set = set(activos)
     bloqueos = _bloqueos(banda)
-    plan = _sin_bajas(banda.plan, banda, desde=min(desde, posicion(banda).turno))
+    intocables = tocados(banda)
+    plan = _sin_bajas(banda.plan, banda, intocables)
     turnos = [dict(t) for t in plan["turnos"]]
-    historial = Historial.hasta({"turnos": turnos}, desde)
+    historial = Historial()
     matricula = _ids_del_grupo(banda.group, solo_activos=True)
-    for n in range(desde, len(turnos) + 1):
+    for n in range(1, len(turnos) + 1):
         turno = turnos[n - 1]
+        if n in intocables:
+            historial.anotar(n, turno)
+            continue
         # Lo fijado a mano (📌) manda, aunque sea alguien de fuera; después, los fijos de configuración.
         fijos = {i: turno["alumnos"][i] for i in turno.get("fijadas", []) if turno["alumnos"][i] in matricula}
         fijos = _sin_repetidos(fijos)
@@ -694,35 +799,14 @@ def _sin_repetidos(fijos):
     return limpios
 
 
-def _rellenar_huecos(banda, n, plan, azar):
-    """Las plazas vacías del turno en curso, sin mover a nadie de las ocupadas."""
-    turnos = [dict(t) for t in plan["turnos"]]
-    if not 1 <= n <= len(turnos):
-        return plan
-    turno = turnos[n - 1]
-    if None not in turno["alumnos"]:
-        return plan
-    fuera = _fuera(banda)
-    activos = [u.pk for u in alumnado(banda.group) if u.pk not in fuera]
-    fijos = {i: a for i, a in enumerate(turno["alumnos"]) if a is not None}
-    historial = Historial.hasta({"turnos": turnos}, n)
-    bloqueos = _bloqueos(banda)
-    fijos = _sembrar_fijos(turno, fijos, preferencias(banda), historial, activos, bloqueos)
-    alumnos = _turno_rotacion(n, turno, fijos, historial, activos, bloqueos, azar)
-    turnos[n - 1] = {**turno, "alumnos": alumnos}
-    return {"turnos": turnos}
-
-
 @transaction.atomic
 def generar(banda, autor=None, azar=random, motivo=""):
-    """Genera desde el primer turno libre y rellena los huecos del turno en curso."""
+    """Genera los turnos que no están tocados. Lo fijado y lo tocado no se mueve."""
     banda = BandaDeGrupo.objects.select_for_update().get(pk=banda.pk)
-    libre = primer_turno_libre(banda)
-    plan = planificar(banda, libre, azar=azar) if libre <= len(banda.plan["turnos"]) else banda.plan
-    vigente = posicion(banda).turno
-    if vigente < libre:
-        plan = _rellenar_huecos(banda, vigente, _sin_bajas(plan, banda, desde=vigente), azar)
-    texto = f"Generado desde el turno {libre}" + (f". {motivo.strip()}" if motivo.strip() else "")
+    plan = planificar(banda, azar=azar)
+    quietos = sorted(tocados(banda))
+    texto = "Generado" + (f" sin mover los turnos {', '.join(map(str, quietos))}" if quietos else "")
+    texto += f". {motivo.strip()}" if motivo.strip() else ""
     _guardar(banda, plan, autor, BandaVersion.GENERAR, texto)
     return banda
 
@@ -733,10 +817,10 @@ def generar(banda, autor=None, azar=random, motivo=""):
 
 
 def _turno_editable(banda, turno):
+    # A mano se cambia cualquier turno, también uno tocado: una canción dura
+    # semanas y hay que poder corregirla. La versión anterior queda guardada.
     if not 1 <= turno <= len(banda.plan["turnos"]):
         raise ValidationError(f"No hay turno {turno}")
-    if turno < posicion(banda).turno:
-        raise ValidationError(f"El turno {turno} ya se ha jugado: no se cambia")
 
 
 @transaction.atomic
@@ -788,29 +872,6 @@ def soltar(banda, turno, plaza, autor=None):
     return banda
 
 
-@transaction.atomic
-def ajustar(banda, hacia, autor=None):
-    """Adelanta (+1) o atrasa (-1) el turno vigente, al principio de un turno.
-
-    Es para el día que no se pasó lista o se dio la clase fuera del aula: el
-    recuento no lo ha visto, pero el turno tiene que cambiar.
-    """
-    banda = BandaDeGrupo.objects.select_for_update().get(pk=banda.pk)
-    sesiones = _sesiones_que_cuentan(banda).count()
-    pos = max(0, sesiones + banda.ajuste)
-    spt = banda.sesiones_por_turno
-    dentro = pos % spt
-    if hacia > 0:
-        pos += spt - dentro
-    elif dentro:
-        pos -= dentro
-    else:
-        pos = max(0, pos - spt)
-    banda.ajuste = pos - sesiones
-    banda.save(update_fields=["ajuste", "updated_at"])
-    return banda
-
-
 # -----------------------------------------------------------------------------
 # Configuración
 # -----------------------------------------------------------------------------
@@ -827,43 +888,34 @@ def _entero(valor, nombre, minimo, maximo):
 
 
 @transaction.atomic
-def configurar(banda, *, modo, puestos, sesiones_por_turno, turnos, empieza, cuenta, autor=None):
-    """Guarda la configuración. Lo jugado no cambia, ni el turno en curso.
+def configurar(banda, *, modo, puestos, turnos, autor=None):
+    """Guarda la configuración. Los turnos tocados no cambian.
 
-    Si cambian las plazas, el modo o el número de turnos, los turnos que aún no
-    han empezado se rehacen con la configuración nueva, conservando lo fijado
-    que siga cabiendo, y se generan otra vez si el plan ya tenía alguien.
+    Si cambian las plazas, el modo o el número de turnos, los demás se rehacen
+    con la configuración nueva, conservando su canción y lo fijado que siga
+    cabiendo, y se generan otra vez si el plan ya tenía alguien.
     """
     banda = BandaDeGrupo.objects.select_for_update().get(pk=banda.pk)
     if modo not in dict(BandaDeGrupo.MODOS):
         raise ValidationError("Modo desconocido")
-    if cuenta not in dict(BandaDeGrupo.CUENTAS):
-        raise ValidationError("Qué sesiones cuentan: valor desconocido")
     if not isinstance(puestos, list) or not 1 <= len(puestos) <= MAX_PLAZAS:
         raise ValidationError(f"La banda lleva de 1 a {MAX_PLAZAS} plazas")
     if any(p not in PUESTOS for p in puestos):
         raise ValidationError("Puesto desconocido")
-    spt = _entero(sesiones_por_turno, "Sesiones por turno", 1, MAX_SESIONES_POR_TURNO)
     n_turnos = _entero(turnos, "Turnos", 1, MAX_TURNOS)
 
-    libre = primer_turno_libre(banda)
-    if n_turnos < libre - 1:
-        raise ValidationError(f"Ya se han jugado {libre - 1} turnos: el curso no puede tener menos")
+    intocables = tocados(banda)
+    if intocables and n_turnos < max(intocables):
+        raise ValidationError(f"El turno {max(intocables)} ya se ha tocado: el curso no puede tener menos")
+    con_cancion = [n for n, t in enumerate(banda.plan["turnos"], start=1) if _clave_del_turno(t)]
+    if con_cancion and n_turnos < max(con_cancion):
+        raise ValidationError(f"El turno {max(con_cancion)} tiene canción: quítasela antes de acortar el curso")
 
     estructura = (modo, list(puestos), n_turnos) != (banda.modo, list(banda.puestos), banda.turnos)
     banda.modo = modo
     banda.puestos = list(puestos)
     banda.turnos = n_turnos
-    # Cambiar qué sesiones cuentan o desde cuándo SÍ puede mover el turno: es
-    # para eso. Cambiar las sesiones por turno no: el ajuste absorbe el cambio.
-    banda.cuenta = cuenta
-    banda.empieza = empieza
-    if spt != banda.sesiones_por_turno:
-        antes = posicion(banda)
-        sesiones = _sesiones_que_cuentan(banda).count()
-        banda.sesiones_por_turno = spt
-        banda.ajuste = (antes.turno - 1) * spt + min(antes.sesion - 1, spt - 1) - sesiones
-    campos = ["modo", "puestos", "cuenta", "empieza", "turnos", "sesiones_por_turno", "ajuste"]
+    campos = ["modo", "puestos", "turnos"]
 
     if not estructura:
         banda.save(update_fields=[*campos, "updated_at"])
@@ -872,12 +924,14 @@ def configurar(banda, *, modo, puestos, sesiones_por_turno, turnos, empieza, cue
     actuales = banda.plan["turnos"]
     turnos_nuevos = []
     for n in range(1, n_turnos + 1):
-        if n < libre and n <= len(actuales):
+        if n in intocables and n <= len(actuales):
             turnos_nuevos.append(actuales[n - 1])
             continue
         nuevo = _turno_vacio(puestos)
         if n <= len(actuales):
             viejo = actuales[n - 1]
+            if viejo.get("cancion"):
+                nuevo["cancion"] = viejo["cancion"]
             for i in viejo.get("fijadas", []):
                 if i < len(puestos) and viejo["plazas"][i] == puestos[i]:
                     nuevo["alumnos"][i] = viejo["alumnos"][i]
@@ -886,7 +940,7 @@ def configurar(banda, *, modo, puestos, sesiones_por_turno, turnos, empieza, cue
     había_alguien = any(a is not None for t in actuales for a in t["alumnos"])
     banda.plan = {"turnos": turnos_nuevos}
     banda.save(update_fields=[*campos, "updated_at"])
-    plan = planificar(banda, libre) if había_alguien and libre <= n_turnos else banda.plan
+    plan = planificar(banda) if había_alguien else banda.plan
     _guardar(banda, plan, autor, BandaVersion.CONFIGURAR, "Configuración cambiada")
     return banda
 
@@ -934,7 +988,7 @@ def validar_alumnos(alumnos, banda):
 
 @transaction.atomic
 def configurar_alumnos(banda, alumnos, autor=None):
-    """Guarda los anillos y regenera los turnos que no han empezado, si el plan ya tenía a alguien.
+    """Guarda los anillos y regenera los turnos sin tocar, si el plan ya tenía a alguien.
 
     Solo regenera si cambia algo que mueve el reparto (anillo, puestos o
     vetos). Cambiar qué toca alguien sin puesto (fase 117) no toca ningún
@@ -952,9 +1006,8 @@ def configurar_alumnos(banda, alumnos, autor=None):
     if reparto(preferencias(banda)) == antes:
         return banda
     banda.regenerada = True
-    libre = primer_turno_libre(banda)
     había_alguien = any(a is not None for t in banda.plan["turnos"] for a in t["alumnos"])
-    plan = planificar(banda, libre) if había_alguien and libre <= len(banda.plan["turnos"]) else banda.plan
+    plan = planificar(banda) if había_alguien else banda.plan
     _guardar(banda, plan, autor, BandaVersion.CONFIGURAR, "Preferencias cambiadas")
     return banda
 
@@ -979,8 +1032,15 @@ def rejilla(banda):
     activos = alumnado(banda.group)
     for u in activos:
         usuarios.setdefault(u.pk, u)
-    p = posicion(banda)
+    intocables = tocados(banda)
     prefs = preferencias(banda)
+    # El título de hoy de cada canción, por si se ha cambiado en la página.
+    from wagtail.models import Page
+
+    claves = [_clave_del_turno(x) for x in turnos]
+    titulos = dict(
+        Page.objects.filter(pk__in=[int(c[1:]) for c in claves if c]).values_list("pk", "title")
+    )
     columnas = []
     for n, t in enumerate(turnos, start=1):
         etiquetas = etiquetas_de_plazas(t["plazas"])
@@ -997,10 +1057,14 @@ def rejilla(banda):
                 # 🔒: está en su puesto por la configuración, no por un 📌.
                 "fijo": a is not None and i not in t.get("fijadas", []) and clave in prefs.get(a, {}).get("puestos", []),
             })
+        cancion = t.get("cancion")
+        if cancion:
+            cancion = {**cancion, "titulo": titulos.get(int(cancion["clave"][1:]), cancion.get("titulo") or "")}
         columnas.append({
             "turno": n,
-            "jugado": n < p.turno,
-            "vigente": n == p.turno,
+            "tocado": n in intocables,
+            "previo": n <= banda.turnos_previos,
+            "cancion": cancion,
             "casillas": casillas,
         })
     resumen = {}
@@ -1034,13 +1098,27 @@ def rejilla(banda):
         {"etiqueta": e, "icono": PUESTOS[c].icono, "portatil": PUESTOS[c].portatil}
         for c, e in zip(banda.puestos, etiquetas_de_plazas(banda.puestos))
     ]
+    # En intercambio nadie sale: se avisa de quien no tiene plaza en el primer turno por tocar.
+    referencia = next((n for n in range(1, len(turnos) + 1) if n not in intocables), len(turnos))
     sin_plaza = [] if banda.modo == BandaDeGrupo.ROTACION else [
-        a for a in alumnos if a["anillo"] != "fuera" and not any(t == p.turno for t, _ in a["turnos"])
+        a for a in alumnos if a["anillo"] != "fuera" and not any(t == referencia for t, _ in a["turnos"])
     ]
+    # El desplegable de cada turno: las canciones del grupo y, si alguna ya
+    # puesta no está entre ellas (un libro que se ha quitado), también esa.
+    turno_de_clave = {c: n for n, c in enumerate(claves, start=1) if c}
+    canciones = [
+        {"clave": clave, "titulo": titulo, "turno": turno_de_clave.get(clave)}
+        for clave, titulo in canciones_del_grupo(banda.group)
+    ]
+    ofrecidas = {c["clave"] for c in canciones}
+    for col in columnas:
+        if col["cancion"] and col["cancion"]["clave"] not in ofrecidas:
+            canciones.append({"clave": col["cancion"]["clave"], "titulo": col["cancion"]["titulo"], "turno": col["turno"]})
     sin_plaza_de_su_puesto = fijos_sin_plaza(banda)
     return {
-        "posicion": p,
-        "libre": primer_turno_libre(banda),
+        "tocados": sorted(intocables),
+        "canciones": canciones,
+        "con_cancion": sum(1 for col in columnas if col["cancion"]),
         "columnas": columnas,
         "filas": filas,
         "alumnos": alumnos,
@@ -1155,64 +1233,67 @@ def apuntar_resto(session, item, alumno_id, papel):
 def banda_de_hoy(session, item=None):
     """Todo lo que pinta el panel de la clase (tecla B) para una sesión.
 
-    `item` es el elemento que está en pantalla: de él sale la canción cuyo
-    reparto de ukelele, xilófono y coros se enseña (fase 117).
+    `item` es el elemento que está en pantalla: su canción dice qué turno de
+    banda toca (fase 122) y qué reparto de ukelele, xilófono y coros se enseña
+    (fase 117). Sin canción, o con una sin turno, no hay banda que enseñar y
+    todos los presentes van a las columnas.
     """
+    from wagtail.models import Page
+
     from clases.plano import faltan_en
 
     banda = banda_de(session.group)
     if banda is None:
         return {"hay_banda": False}
-    p = posicion(banda, session)
     turnos = banda.plan["turnos"]
+    pagina = pagina_de(item)
+    n = turno_de(banda, item)
+    activos = alumnado(session.group)
+    activos_ids = {u.pk for u in activos}
+    faltan = faltan_en(session)
     base = {
         "hay_banda": True,
         "modo": banda.modo,
-        "turno": p.turno,
-        "sesion": p.sesion,
-        "sesiones_por_turno": p.sesiones_por_turno,
-        "relevo": p.es_relevo,
-        "cuenta": cuenta_la_sesion(banda, session),
+        "turno": n,
         "total_turnos": len(turnos),
+        "cancion": Page.objects.filter(pk=pagina).values_list("title", flat=True).first() if pagina else None,
     }
-    if p.turno > len(turnos):
-        resto = _resto_de_hoy(banda, item, alumnado(session.group), faltan_en(session), set())
-        return {**base, "fuera_del_plan": True, "filas": [], "libres": [], "resto": resto}
-    turno = turnos[p.turno - 1]
-    anterior = turnos[p.turno - 2] if p.turno > 1 else None
-    siguiente = turnos[p.turno] if p.turno < len(turnos) else None
-    faltan = faltan_en(session)
-    cambios = {c.plaza: c.alumno_id for c in session.cambios_de_banda.all()}
+    if n is None:
+        resto = _resto_de_hoy(banda, item, activos, faltan, set())
+        return {**base, "sin_turno": True, "filas": [], "libres": [], "resto": resto}
+    turno = turnos[n - 1]
+    anterior = turnos[n - 2] if n > 1 else None
+    cambios = {c.plaza: c.alumno_id for c in session.cambios_de_banda.filter(turno=n)}
 
     User = get_user_model()
-    activos = alumnado(session.group)
-    ids = {a for t in (turno, anterior, siguiente) if t for a in t["alumnos"] if a is not None}
+    ids = {a for x in (turno, anterior) if x for a in x["alumnos"] if a is not None}
     ids |= set(cambios.values())
     usuarios = {u.pk: u for u in User.objects.filter(pk__in=ids)}
     for u in activos:
         usuarios.setdefault(u.pk, u)
-    historial = Historial.hasta(banda.plan, p.turno)
+    historial = Historial.hasta(banda.plan, n)
     fuera = _fuera(banda)
 
     def nombre(a):
         return nombre_de(usuarios[a]) if a in usuarios else ""
 
+    def ausente(a):
+        # Quien se ha dado de baja no está: cuenta como si faltara.
+        return a in faltan or a not in activos_ids
+
     # Quién toca hoy: los titulares presentes cuya plaza no ha cambiado, y los cambios.
     tocan = {
         a for i, a in enumerate(turno["alumnos"])
-        if a is not None and a not in faltan and i not in cambios
+        if a is not None and not ausente(a) and i not in cambios
     } | set(cambios.values())
     propuestos = set()
     filas = []
     etiquetas = etiquetas_de_plazas(turno["plazas"])
     for i, (clave, titular) in enumerate(zip(turno["plazas"], turno["alumnos"])):
-        # En intercambio casi todos siguen en su plaza: el que «ayuda» o «entra»
-        # solo se dice si es otro.
+        # En intercambio casi todos siguen en su plaza: el que «ayuda» solo se dice si es otro.
         ayuda = _quien_tuvo(anterior, clave, i)
         ayuda = None if ayuda == titular else ayuda
-        entra = _quien_tuvo(siguiente, clave, i)
-        entra = None if entra == titular else entra
-        falta = titular is not None and titular in faltan
+        falta = titular is not None and ausente(titular)
         fila = {
             "plaza": i,
             "etiqueta": etiquetas[i],
@@ -1227,16 +1308,15 @@ def banda_de_hoy(session, item=None):
             "lo_cubre_el_profesor": False,
             "ayuda": ayuda,
             "ayuda_nombre": nombre(ayuda) if ayuda else "",
-            "ayuda_falta": ayuda in faltan if ayuda else False,
-            "entra": entra,
-            "entra_nombre": nombre(entra) if entra else "",
+            "ayuda_falta": ausente(ayuda) if ayuda else False,
         }
         if (falta or titular is None) and i not in cambios:
             if banda.modo == BandaDeGrupo.INTERCAMBIO:
                 fila["lo_cubre_el_profesor"] = True
             else:
                 propuesto = proponer_sustituto(
-                    clave, ayuda, activos, faltan, tocan | propuestos, historial, fuera
+                    clave, ayuda if ayuda in activos_ids else None, activos, faltan,
+                    tocan | propuestos, historial, fuera,
                 )
                 if propuesto is not None:
                     propuestos.add(propuesto)
@@ -1253,7 +1333,7 @@ def banda_de_hoy(session, item=None):
         key=lambda a: a["fuera"],
     )
     resto = _resto_de_hoy(banda, item, activos, faltan, tocan)
-    return {**base, "fuera_del_plan": False, "filas": filas, "libres": libres, "resto": resto}
+    return {**base, "sin_turno": False, "filas": filas, "libres": libres, "resto": resto}
 
 
 def proponer_sustituto(clave, ayuda, activos, faltan, ocupados, historial, fuera=frozenset()):
@@ -1274,38 +1354,43 @@ def proponer_sustituto(clave, ayuda, activos, faltan, ocupados, historial, fuera
 
 
 @transaction.atomic
-def cambiar_hoy(session, plaza, alumno_id):
-    """Quién toca hoy la plaza; `alumno_id` None devuelve la plaza al titular."""
+def cambiar_hoy(session, plaza, alumno_id, item=None):
+    """Quién toca hoy la plaza en la banda de la canción de `item`.
+
+    `alumno_id` None devuelve la plaza al titular. El cambio es de ese turno:
+    otra canción de la misma clase tiene su propia banda (fase 122).
+    """
     from clases.plano import faltan_en
 
     banda = banda_de(session.group)
     if banda is None:
         raise ValidationError("Este grupo no tiene banda")
-    p = posicion(banda, session)
-    if p.turno > len(banda.plan["turnos"]):
-        raise ValidationError("Esta sesión cae fuera de los turnos del curso")
-    turno = banda.plan["turnos"][p.turno - 1]
+    n = turno_de(banda, item)
+    if n is None:
+        raise ValidationError("La canción en pantalla no tiene turno de banda")
+    turno = banda.plan["turnos"][n - 1]
     if not isinstance(plaza, int) or isinstance(plaza, bool) or not 0 <= plaza < len(turno["plazas"]):
-        raise ValidationError("Esa plaza no existe hoy")
+        raise ValidationError("Esa plaza no existe en este turno")
     if alumno_id is None:
-        CambioDeHoy.objects.filter(session=session, plaza=plaza).delete()
+        CambioDeHoy.objects.filter(session=session, turno=n, plaza=plaza).delete()
         return None
-    if alumno_id not in {u.pk for u in alumnado(session.group)}:
+    activos = {u.pk for u in alumnado(session.group)}
+    if alumno_id not in activos:
         raise ValidationError("Ese alumno no está matriculado en el grupo")
-    if alumno_id in faltan_en(session):
-        raise ValidationError("Ese alumno tiene falta hoy")
     faltan = faltan_en(session)
+    if alumno_id in faltan:
+        raise ValidationError("Ese alumno tiene falta hoy")
     otros_cambios = dict(
-        session.cambios_de_banda.exclude(plaza=plaza).values_list("plaza", "alumno_id")
+        session.cambios_de_banda.filter(turno=n).exclude(plaza=plaza).values_list("plaza", "alumno_id")
     )
     ocupado = {
         a for i, a in enumerate(turno["alumnos"])
-        if a is not None and a not in faltan and i != plaza and i not in otros_cambios
+        if a is not None and a in activos and a not in faltan and i != plaza and i not in otros_cambios
     } | set(otros_cambios.values())
     if alumno_id in ocupado:
-        raise ValidationError("Ese alumno ya toca otro puesto hoy")
+        raise ValidationError("Ese alumno ya toca otro puesto en esta canción")
     cambio, _ = CambioDeHoy.objects.update_or_create(
-        session=session, plaza=plaza, defaults={"alumno_id": alumno_id}
+        session=session, turno=n, plaza=plaza, defaults={"alumno_id": alumno_id}
     )
     return cambio
 

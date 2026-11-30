@@ -265,6 +265,6 @@ from .models import BandaDeGrupo  # noqa: E402
 
 @admin.register(BandaDeGrupo)
 class BandaDeGrupoAdmin(admin.ModelAdmin):
-    list_display = ("group", "modo", "sesiones_por_turno", "turnos", "empieza", "cuenta")
-    fields = ("group", "modo", "sesiones_por_turno", "turnos", "empieza", "cuenta", "ajuste", "alumnos")
+    list_display = ("group", "modo", "turnos", "turnos_previos")
+    fields = ("group", "modo", "turnos", "turnos_previos", "alumnos")
     readonly_fields = ("group",)

@@ -1,4 +1,8 @@
-"""Fase 92 — La banda del grupo: la rejilla del curso y la banda de hoy. Los falsadores de C615 a C623."""
+"""Fase 92 — La banda del grupo: la rejilla del curso y la banda de hoy. Los falsadores de C615 a C623.
+
+Desde la fase 122 la banda va por canciones (C876 a C882): el turno lo da la
+canción en pantalla, no las sesiones cerradas.
+"""
 
 import json
 import random
@@ -9,6 +13,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import slugify
 
 from clases import banda as bandas
 from clases.models import Asistencia
@@ -44,7 +49,12 @@ def _grupo(nombre, profesor=None):
 
 
 def _matricular(grupo, n, prefijo="ALUMNO"):
-    lista = [UserFactory(name=f"{prefijo} {i:02d} APELLIDO") for i in range(n)]
+    # Correo propio para cada uno: la fábrica hace get_or_create por correo, y si
+    # Faker repite uno devuelve el mismo usuario y la matrícula sale duplicada.
+    lista = [
+        UserFactory(name=f"{prefijo} {i:02d} APELLIDO", email=f"{prefijo.lower()}-{grupo.pk}-{i}@example.test")
+        for i in range(n)
+    ]
     for a in lista:
         Enrollment.objects.create(user=a, group=grupo)
     return lista
@@ -92,6 +102,40 @@ def _sesion(grupo, profesor, dia, aula="musica", cerrada=True):
         s.closed_at = timezone.now()
         s.save(update_fields=["closed_at"])
     return s
+
+
+def _con_cancion(banda, turno, titulo):
+    """Da al turno una canción nueva (una página) y devuelve la página."""
+    pagina = _pagina(titulo)
+    bandas.poner_cancion(banda, turno, pagina.pk)
+    banda.refresh_from_db()
+    return pagina
+
+
+CHORDPRO = "{start_of_verse}\n[G]I found a [Em]love, for [C]me\n{end_of_verse}"
+
+
+def _indice(titulo):
+    from wagtail.models import Site
+
+    from musica.models import MusicLibraryIndexPage
+
+    indice = MusicLibraryIndexPage(title=titulo, slug=slugify(titulo))
+    Site.objects.get(is_default_site=True).root_page.add_child(instance=indice)
+    indice.save_revision().publish()
+    return indice
+
+
+def _recurso(indice, titulo, chordpro=CHORDPRO):
+    """Una canción de verdad, con su letra y acordes."""
+    from musica.models import RecursoPage
+
+    pagina = RecursoPage(
+        title=titulo, slug=slugify(titulo), date="2026-10-04", intro="x", body="<p>Cuerpo.</p>", chordpro=chordpro,
+    )
+    indice.add_child(instance=pagina)
+    pagina.save_revision().publish()
+    return pagina
 
 
 def _clave(turno, alumno):
@@ -158,7 +202,7 @@ def test_400_generaciones_de_rotacion_son_justas(banda, treinta):
     ids = [a.pk for a in treinta]
     distintos_en_los_tres_primeros = 0
     for semilla in range(400):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         primeros = _comprobar_rotacion(plan, ids)
         distintos_en_los_tres_primeros += sum(1 for v in primeros.values() if len(set(v[:3])) == 3)
     # Cada alumno pasa tres veces como mínimo, y cada vez con un instrumento nuevo.
@@ -166,8 +210,8 @@ def test_400_generaciones_de_rotacion_son_justas(banda, treinta):
 
 
 def test_la_rotacion_con_semilla_es_reproducible(banda):
-    a = bandas.planificar(banda, 1, azar=random.Random(7))
-    b = bandas.planificar(banda, 1, azar=random.Random(7))
+    a = bandas.planificar(banda, azar=random.Random(7))
+    b = bandas.planificar(banda, azar=random.Random(7))
     assert a == b
 
 
@@ -175,11 +219,11 @@ def test_un_bloqueo_se_respeta(banda, treinta):
     banda.alumnos = {str(treinta[0].pk): {"anillo": "rota", "puestos": [], "no": ["bateria"]}}
     banda.save()
     for semilla in range(50):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         assert all(_clave(t, treinta[0].pk) != "bateria" for t in plan["turnos"])
 
 
-# === C617 — generar respeta lo fijado y lo jugado ===
+# === C617 y C879 — generar respeta lo fijado y lo tocado ===
 
 
 def test_lo_fijado_no_se_mueve(banda, treinta, profesor):
@@ -193,39 +237,51 @@ def test_lo_fijado_no_se_mueve(banda, treinta, profesor):
         assert t5["alumnos"][2] == treinta[9].pk and 2 in t5["fijadas"]
 
 
-def test_lo_jugado_no_cambia_al_regenerar(banda, grupo, profesor):
+def test_generar_no_mueve_los_turnos_tocados(banda, grupo, profesor):
+    """Tocado: uno de antes de ir por canciones, o uno cuya canción ha salido en
+    una sesión de hoy o anterior. Una canción preparada para otro día no protege."""
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
-    for dia in range(3):  # turno 1 entero y la primera sesión del 2
-        _sesion(grupo, profesor, dia)
     banda.refresh_from_db()
-    assert bandas.posicion(banda).turno == 2 and bandas.primer_turno_libre(banda) == 3
-    antes = [dict(t) for t in banda.plan["turnos"][:2]]
-    resto = [dict(t) for t in banda.plan["turnos"][2:]]
+    banda.turnos_previos = 1
+    banda.save(update_fields=["turnos_previos"])
+    sonada, por_venir = _con_cancion(banda, 3, "Sonada"), _con_cancion(banda, 5, "Por venir")
+    _item(_sesion(grupo, profesor, 0), grupo, sonada)
+    manana = ClassSession.objects.create(
+        teacher=profesor, group=grupo, date=timezone.localdate() + timedelta(days=1), title="Mañana"
+    )
+    _item(manana, grupo, por_venir)
+    assert bandas.tocados(banda) == {1, 3}
+    antes = [dict(x) for x in banda.plan["turnos"]]
     bandas.generar(banda, autor=profesor, azar=random.Random(99))
     banda.refresh_from_db()
-    assert banda.plan["turnos"][:2] == antes
-    assert banda.plan["turnos"][2:] != resto  # y lo de después sí se ha rehecho
+    despues = banda.plan["turnos"]
+    assert despues[0] == antes[0] and despues[2] == antes[2]
+    otros = [i for i in range(16) if i not in (0, 2)]
+    assert [despues[i]["alumnos"] for i in otros] != [antes[i]["alumnos"] for i in otros]
+    assert despues[4]["cancion"]["titulo"] == "Por venir"  # se rehace, pero conserva su canción
+    assert "sin mover los turnos 1, 3" in banda.versiones.first().motivo
 
 
-def test_generar_rellena_los_huecos_del_turno_en_curso_sin_mover_a_nadie(banda, grupo, profesor):
+def test_un_turno_tocado_se_cambia_a_mano_y_generar_lo_respeta(banda, grupo, profesor, treinta):
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
-    _sesion(grupo, profesor, 0)  # el turno 1 ha empezado
     banda.refresh_from_db()
-    bandas.poner(banda, 1, 3, None, autor=profesor)
+    banda.turnos_previos = 2
+    banda.save(update_fields=["turnos_previos"])
+    nuevo = next(a.pk for a in treinta if a.pk not in banda.plan["turnos"][0]["alumnos"])
+    bandas.poner(banda, 1, 0, nuevo, autor=profesor)
     banda.refresh_from_db()
-    antes = list(banda.plan["turnos"][0]["alumnos"])
+    assert banda.plan["turnos"][0]["alumnos"][0] == nuevo
+    t1 = dict(banda.plan["turnos"][0])
     bandas.generar(banda, autor=profesor, azar=random.Random(2))
     banda.refresh_from_db()
-    despues = banda.plan["turnos"][0]["alumnos"]
-    assert despues[3] is not None
-    assert [a for i, a in enumerate(despues) if i != 3] == [a for i, a in enumerate(antes) if i != 3]
+    assert banda.plan["turnos"][0] == t1
 
 
-def test_una_baja_sale_de_los_turnos_futuros_y_no_de_los_jugados(banda, grupo, profesor):
+def test_una_baja_sale_de_los_turnos_sin_tocar_y_no_de_los_tocados(banda, grupo, profesor):
     bandas.generar(banda, autor=profesor, azar=random.Random(3))
-    for dia in range(2):
-        _sesion(grupo, profesor, dia)
     banda.refresh_from_db()
+    banda.turnos_previos = 1  # el turno 1 ya se tocó
+    banda.save(update_fields=["turnos_previos"])
     t1 = banda.plan["turnos"][0]["alumnos"]
     baja = t1[0]
     Enrollment.objects.filter(user_id=baja, group=grupo).update(is_active=False)
@@ -251,7 +307,7 @@ def test_generar_deja_version_y_se_deshace(banda, profesor):
 def test_200_cursos_de_intercambio_cambian_dos_y_el_mejor_cambio(banda4, siete):
     ids = {a.pk for a in siete}
     for semilla in range(200):
-        plan = bandas.planificar(banda4, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda4, azar=random.Random(semilla))
         turnos = plan["turnos"]
         for n, t in enumerate(turnos, start=1):
             assert set(t["alumnos"]) == ids, f"turno {n}: alguien sin plaza"
@@ -277,66 +333,127 @@ def test_200_cursos_de_intercambio_cambian_dos_y_el_mejor_cambio(banda4, siete):
             )
 
 
-# === C619 — el turno vigente sale de las sesiones ===
+# === C877 — la B enseña el turno de la canción en pantalla ===
 
 
-def test_el_turno_avanza_cada_dos_sesiones_en_musica(banda, grupo, profesor):
-    assert bandas.posicion(banda) == bandas.Posicion(1, 1, 2)
-    _sesion(grupo, profesor, 0)
-    assert bandas.posicion(banda) == bandas.Posicion(1, 2, 2)
-    _sesion(grupo, profesor, 1, aula="referencia")  # no cuenta
-    _sesion(grupo, profesor, 2, cerrada=False)  # abierta: aún no cuenta
-    assert bandas.posicion(banda).turno == 1
-    _sesion(grupo, profesor, 3)
-    assert bandas.posicion(banda) == bandas.Posicion(2, 1, 2)
-
-
-def test_contando_todas_cuenta_tambien_el_aula_de_referencia(banda, grupo, profesor):
-    banda.cuenta = BandaDeGrupo.CUENTA_TODAS
-    banda.save()
-    _sesion(grupo, profesor, 0, aula="referencia")
-    _sesion(grupo, profesor, 1)
-    assert bandas.posicion(banda).turno == 2
-
-
-def test_lo_anterior_al_inicio_no_cuenta(banda, grupo, profesor):
-    _sesion(grupo, profesor, -3)
-    assert bandas.posicion(banda) == bandas.Posicion(1, 1, 2)
-
-
-def test_ajustar_adelanta_y_atrasa_un_turno_entero(banda, grupo, profesor):
-    _sesion(grupo, profesor, 0)
-    bandas.ajustar(banda, +1)
+def test_la_b_ensena_el_turno_de_la_cancion_en_pantalla(banda, grupo, profesor):
+    """El turno no avanza con las sesiones: va con la canción. Para repartos de
+    canciones al azar y cualquier número de sesiones cerradas entre medias, la
+    canción del turno k enseña el turno k."""
+    bandas.generar(banda, autor=profesor, azar=random.Random(1))
     banda.refresh_from_db()
-    assert bandas.posicion(banda) == bandas.Posicion(2, 1, 2)
-    bandas.ajustar(banda, -1)
+    paginas = [_pagina(f"Cancion {i}") for i in range(6)]
+    azar = random.Random(0)
+    dia = 0
+    for vuelta in range(20):
+        turnos = azar.sample(range(1, 17), len(paginas))
+        for pagina, n in zip(paginas, turnos):
+            bandas.poner_cancion(banda, n, pagina.pk, autor=profesor)
+        banda.refresh_from_db()
+        for _ in range(azar.randint(0, 4)):
+            _sesion(grupo, profesor, dia, aula=azar.choice(["musica", "referencia"]))
+            dia += 1
+        hoy = _sesion(grupo, profesor, dia, cerrada=False)
+        dia += 1
+        for pagina, n in zip(paginas, turnos):
+            d = bandas.banda_de_hoy(hoy, _item(hoy, grupo, pagina))
+            assert (d["turno"], d["cancion"]) == (n, pagina.title), vuelta
+            assert [f["titular"] for f in d["filas"]] == banda.plan["turnos"][n - 1]["alumnos"], vuelta
+
+
+def test_la_letra_sin_pagina_de_origen_lleva_a_la_banda_de_su_cancion(banda, grupo, profesor):
+    cancion = _recurso(_indice("Biblioteca"), "Perfect")
+    bandas.generar(banda, autor=profesor, azar=random.Random(1))
+    bandas.poner_cancion(banda, 4, cancion.pk)
     banda.refresh_from_db()
-    assert bandas.posicion(banda) == bandas.Posicion(1, 1, 2)
-    bandas.ajustar(banda, -1)  # no baja del turno 1
+    hoy = _sesion(grupo, profesor, 0, cerrada=False)
+    letra = _item(hoy, grupo, objeto=cancion.obtener_letra_con_acordes())
+    assert letra.source_page_id is None
+    assert bandas.banda_de_hoy(hoy, letra)["turno"] == 4
+    # Y la canción cuenta como sonada: su turno ya no se regenera.
+    assert bandas.tocados(banda) == {4}
+
+
+# === C876 — una canción por turno y un turno por canción ===
+
+
+def test_poner_una_cancion_en_otro_turno_la_quita_del_anterior(banda):
+    zombie = _pagina("Zombie")
+    assert bandas.poner_cancion(banda, 3, zombie.pk) is None
+    assert bandas.poner_cancion(banda, 7, zombie.pk) == 3
     banda.refresh_from_db()
-    assert bandas.posicion(banda) == bandas.Posicion(1, 1, 2)
-
-
-def test_cambiar_las_sesiones_por_turno_no_mueve_el_turno_vigente(banda, grupo, profesor):
-    for dia in range(3):
-        _sesion(grupo, profesor, dia)
-    assert bandas.posicion(banda) == bandas.Posicion(2, 2, 2)
-    bandas.configurar(
-        banda, modo=banda.modo, puestos=banda.puestos, sesiones_por_turno=1, turnos=banda.turnos,
-        empieza=banda.empieza, cuenta=banda.cuenta,
-    )
+    con = [n for n, x in enumerate(banda.plan["turnos"], start=1) if x.get("cancion")]
+    assert con == [7] and banda.plan["turnos"][6]["cancion"] == {"clave": f"p{zombie.pk}", "titulo": "Zombie"}
+    bandas.poner_cancion(banda, 7, None)
     banda.refresh_from_db()
-    assert bandas.posicion(banda).turno == 2
-    _sesion(grupo, profesor, 5)
-    assert bandas.posicion(banda).turno == 3
+    assert not any(x.get("cancion") for x in banda.plan["turnos"])
+    with pytest.raises(ValidationError):
+        bandas.poner_cancion(banda, 99, zombie.pk)
+    with pytest.raises(ValidationError):
+        bandas.poner_cancion(banda, 2, 999999)
 
 
-def test_una_sesion_cerrada_se_ve_en_su_turno(banda, grupo, profesor):
-    s1 = _sesion(grupo, profesor, 0)
-    _sesion(grupo, profesor, 1)
-    _sesion(grupo, profesor, 2)
-    assert bandas.posicion(banda, s1) == bandas.Posicion(1, 1, 2)
-    assert bandas.posicion(banda).turno == 2
+def test_validar_no_admite_una_cancion_en_dos_turnos_ni_una_clave_rara(banda):
+    def con(*canciones):
+        plan = json.loads(json.dumps(banda.plan))
+        for n, cancion in canciones:
+            plan["turnos"][n]["cancion"] = cancion
+        return plan
+
+    with pytest.raises(ValidationError):
+        bandas.validar(con((0, {"clave": "p5", "titulo": "A"}), (1, {"clave": "p5", "titulo": "A"})), banda)
+    for mala in ({"clave": "m3-4"}, {"clave": 5}, "p5", {"titulo": "sin clave"}, {"clave": "p0"}, {"clave": "p5 "}):
+        with pytest.raises(ValidationError):
+            bandas.validar(con((0, mala)), banda)
+    limpio = bandas.validar(con((0, {"clave": "p5", "titulo": "A", "otra": 1})), banda)
+    assert limpio["turnos"][0]["cancion"] == {"clave": "p5", "titulo": "A"}
+    assert "cancion" not in limpio["turnos"][1]
+
+
+def test_la_cancion_de_un_turno_se_pone_desde_la_rejilla(client, profesor, grupo, banda):
+    zombie = _pagina("Zombie")
+    client.force_login(profesor)
+    url = reverse("clases:banda_cancion", args=[grupo.pk])
+    assert client.post(url, {"turno": 3, "cancion": f"p{zombie.pk}"}).status_code == 302
+    banda.refresh_from_db()
+    assert banda.plan["turnos"][2]["cancion"] == {"clave": f"p{zombie.pk}", "titulo": "Zombie"}
+    r = client.post(url, {"turno": 7, "cancion": f"p{zombie.pk}"}, follow=True)
+    assert "Era la del turno 3" in r.content.decode()
+    banda.refresh_from_db()
+    assert "cancion" not in banda.plan["turnos"][2] and banda.plan["turnos"][6]["cancion"]["clave"] == f"p{zombie.pk}"
+    client.post(url, {"turno": 7, "cancion": ""})
+    banda.refresh_from_db()
+    assert not any(x.get("cancion") for x in banda.plan["turnos"])
+    for raro in (
+        {"turno": 99, "cancion": f"p{zombie.pk}"},
+        {"turno": 2, "cancion": "p999999"},
+        {"turno": 2, "cancion": "zombie"},
+        {"turno": "x", "cancion": f"p{zombie.pk}"},
+    ):
+        assert client.post(url, raro).status_code == 302
+    banda.refresh_from_db()
+    assert not any(x.get("cancion") for x in banda.plan["turnos"])
+    otro = UserFactory()
+    client.force_login(otro)
+    assert client.post(url, {"turno": 2, "cancion": f"p{zombie.pk}"}).status_code in (302, 404)
+    banda.refresh_from_db()
+    assert not any(x.get("cancion") for x in banda.plan["turnos"])
+
+
+def test_las_canciones_del_grupo_son_las_de_sus_libros_y_sus_sesiones(banda, grupo, profesor):
+    from clases.models import GroupBook
+
+    libro = _indice("Libro de canciones")
+    con_letra, _sin_letra = _recurso(libro, "Con letra"), _recurso(libro, "Sin letra", chordpro="")
+    GroupBook.objects.create(group=grupo, libro=libro, seccion="cancion")
+    suelta = _recurso(_indice("Suelta"), "De una sesion")
+    hoy = _sesion(grupo, profesor, 0, cerrada=False)
+    _item(hoy, grupo, suelta)
+    _item(hoy, grupo, con_letra)  # en libro y en sesión: una sola vez
+    assert bandas.canciones_del_grupo(grupo) == [
+        (f"p{con_letra.pk}", "Con letra"),
+        (f"p{suelta.pk}", "De una sesion"),
+    ]
 
 
 # === C620 — la rejilla del curso ===
@@ -353,14 +470,21 @@ def test_la_rejilla_sin_banda_ofrece_crearla(client, profesor, grupo, treinta):
     assert BandaDeGrupo.objects.filter(group=grupo).exists()
 
 
-def test_la_rejilla_pinta_los_turnos_y_marca_el_vigente(client, profesor, grupo, banda):
+def test_la_rejilla_pinta_los_turnos_con_su_cancion(client, profesor, grupo, banda):
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
+    banda.turnos_previos = 1
+    banda.save(update_fields=["turnos_previos"])
+    _con_cancion(banda, 2, "Zombie")
     client.force_login(profesor)
     html = client.get(reverse("clases:banda_rejilla", args=[grupo.pk])).content.decode()
     assert "{#" not in html
     assert html.count('class="casilla') == 16 * 6
-    assert "T1 · ahora" in html
+    assert html.count('name="cancion"') == 16
+    assert reverse("clases:banda_cancion", args=[grupo.pk]) in html
+    assert "Zombie" in html and "tocado</span>" in html
     assert 'id="turno-16"' in html
+    for viejo in ("T1 · ahora", "Adelantar", 'name="sesiones_por_turno"', 'name="cuenta"', 'name="empieza"', "Turno ya jugado"):
+        assert viejo not in html, viejo
 
 
 def test_la_rejilla_cerrada_a_otro_profesor_y_al_alumnado(client, grupo, banda, treinta):
@@ -393,27 +517,24 @@ def test_cambiar_una_casilla_la_fija_e_intercambia(client, profesor, grupo, band
     assert banda.versiones.first().origen == BandaVersion.CASILLA
 
 
-def test_un_turno_jugado_no_se_cambia(client, profesor, grupo, banda, treinta):
+def test_un_turno_tocado_se_puede_cambiar_desde_la_rejilla(client, profesor, grupo, banda, treinta):
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
-    for dia in range(2):
-        _sesion(grupo, profesor, dia)
+    banda.turnos_previos = 1
+    banda.save(update_fields=["turnos_previos"])
     banda.refresh_from_db()
-    antes = banda.plan["turnos"][0]
+    nuevo = next(a.pk for a in treinta if a.pk not in banda.plan["turnos"][0]["alumnos"])
     client.force_login(profesor)
-    r = client.post(reverse("clases:banda_casilla", args=[grupo.pk]), {"turno": 1, "plaza": 0, "alumno": treinta[29].pk}, follow=True)
-    assert "ya se ha jugado" in r.content.decode()
+    client.post(reverse("clases:banda_casilla", args=[grupo.pk]), {"turno": 1, "plaza": 0, "alumno": nuevo})
     banda.refresh_from_db()
-    assert banda.plan["turnos"][0] == antes
-    with pytest.raises(ValidationError):
-        bandas.poner(banda, 1, 0, treinta[29].pk)
+    assert banda.plan["turnos"][0]["alumnos"][0] == nuevo
 
 
 def test_configurar_cambia_las_plazas_de_lo_que_viene(client, profesor, grupo, banda):
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
+    _con_cancion(banda, 2, "Zombie")
     client.force_login(profesor)
     datos = {
-        "modo": "rotacion", "cuenta": "musica", "sesiones_por_turno": 2, "turnos": 12,
-        "empieza": "2026-09-14", "plazas_bateria": 1, "plazas_ukebajo": 1, "plazas_teclado": 2,
+        "modo": "rotacion", "turnos": 12, "plazas_bateria": 1, "plazas_ukebajo": 1, "plazas_teclado": 2,
         "plazas_electrica": 1, "plazas_espanola": 1,
     }
     r = client.post(reverse("clases:banda_configurar", args=[grupo.pk]), datos)
@@ -422,17 +543,21 @@ def test_configurar_cambia_las_plazas_de_lo_que_viene(client, profesor, grupo, b
     assert banda.turnos == 12 and len(banda.plan["turnos"]) == 12
     assert banda.plan["turnos"][0]["plazas"] == ["bateria", "ukebajo", "teclado", "teclado", "electrica", "espanola"]
     assert all(a is not None for a in banda.plan["turnos"][0]["alumnos"])  # se regeneró
+    assert banda.plan["turnos"][1]["cancion"]["titulo"] == "Zombie"  # y la canción sigue en su turno
     assert banda.versiones.first().origen == BandaVersion.CONFIGURAR
 
 
-def test_el_curso_no_puede_tener_menos_turnos_que_los_jugados(banda, grupo, profesor):
-    for dia in range(5):
-        _sesion(grupo, profesor, dia)
+def test_el_curso_no_puede_dejar_fuera_turnos_tocados_ni_con_cancion(banda, grupo, profesor):
+    banda.turnos_previos = 3
+    banda.save(update_fields=["turnos_previos"])
     with pytest.raises(ValidationError):
-        bandas.configurar(
-            banda, modo=banda.modo, puestos=banda.puestos, sesiones_por_turno=2, turnos=1,
-            empieza=banda.empieza, cuenta=banda.cuenta,
-        )
+        bandas.configurar(banda, modo=banda.modo, puestos=banda.puestos, turnos=2)
+    _con_cancion(banda, 8, "Zombie")
+    with pytest.raises(ValidationError):
+        bandas.configurar(banda, modo=banda.modo, puestos=banda.puestos, turnos=6)
+    bandas.configurar(banda, modo=banda.modo, puestos=banda.puestos, turnos=8)
+    banda.refresh_from_db()
+    assert banda.turnos == 8 and banda.plan["turnos"][7]["cancion"]["titulo"] == "Zombie"
 
 
 # === C621 — la hoja para la pared ===
@@ -440,6 +565,7 @@ def test_el_curso_no_puede_tener_menos_turnos_que_los_jugados(banda, grupo, prof
 
 def test_la_hoja_trae_reglas_tabla_y_la_lista_de_cada_uno(client, profesor, grupo, banda, treinta):
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
+    _con_cancion(banda, 1, "Zombie")
     client.force_login(profesor)
     r = client.get(reverse("clases:banda_hoja", args=[grupo.pk]))
     html = r.content.decode()
@@ -451,6 +577,8 @@ def test_la_hoja_trae_reglas_tabla_y_la_lista_de_cada_uno(client, profesor, grup
     for a in treinta:
         assert bandas.nombre_de(a) in html
     assert "Tus turnos" in html
+    assert "<small>Zombie</small>" in html and "Cada turno es una canción" in html
+    assert "sesiones" not in html and "último día del turno" not in html
 
 
 def test_la_hoja_de_4_dice_las_reglas_del_intercambio(client, profesor, grupo4, banda4):
@@ -479,33 +607,46 @@ def test_sin_banda_lo_dice(client, profesor, grupo, treinta):
 def test_la_banda_de_hoy_dice_quien_toca_y_quien_ayuda(client, profesor, grupo, banda):
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
     banda.refresh_from_db()
-    for dia in range(2):
-        _sesion(grupo, profesor, dia)
+    pagina = _con_cancion(banda, 2, "Zombie")
     hoy = _sesion(grupo, profesor, 7, cerrada=False)
+    item = _item(hoy, grupo, pagina)
     client.force_login(profesor)
-    d = _hoy(client, hoy)
-    assert (d["turno"], d["sesion"], d["relevo"]) == (2, 1, False)
+    d = client.get(reverse("clases:banda_hoy", args=[hoy.pk]), {"item": item.pk}).json()
+    assert (d["turno"], d["cancion"], d["sin_turno"]) == (2, "Zombie", False)
     t1, t2 = banda.plan["turnos"][0], banda.plan["turnos"][1]
     assert [f["titular"] for f in d["filas"]] == t2["alumnos"]
     assert [f["ayuda"] for f in d["filas"]] == t1["alumnos"]
-    assert d["cuenta"] is True
+    for viejo in ("relevo", "sesion", "cuenta", "fuera_del_plan"):
+        assert viejo not in d
 
 
-def test_el_ultimo_dia_del_turno_es_el_relevo(client, profesor, grupo, banda):
+def test_sin_cancion_o_sin_turno_la_b_lo_dice_y_todos_van_a_las_columnas(client, profesor, grupo, banda, treinta):
+    """C878: sin banda que enseñar, nadie toca, así que todos los presentes van a ukelele, xilófono o coros."""
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
-    banda.refresh_from_db()
-    _sesion(grupo, profesor, 0)
-    hoy = _sesion(grupo, profesor, 7, cerrada=False)
+    hoy = _sesion(grupo, profesor, 0, cerrada=False)
+    sin_turno = _item(hoy, grupo, _pagina("Sin turno"))
+    suelto = _item(hoy, grupo)  # sin página: no es una canción
+    _falta(hoy, treinta[0].pk)
     client.force_login(profesor)
-    d = _hoy(client, hoy)
-    assert (d["turno"], d["sesion"], d["relevo"]) == (1, 2, True)
-    assert [f["entra"] for f in d["filas"]] == banda.plan["turnos"][1]["alumnos"]
+    url = reverse("clases:banda_hoy", args=[hoy.pk])
+    for item, cancion in ((sin_turno, "Sin turno"), (suelto, None), (None, None)):
+        d = client.get(url, {"item": item.pk} if item else {}).json()
+        assert (d["sin_turno"], d["turno"], d["filas"], d["cancion"]) == (True, None, [], cancion)
+        assert sorted(a for c in _columnas(d).values() for a in c) == sorted(a.pk for a in treinta[1:])
+    r = client.post(
+        reverse("clases:banda_hoy_cambio", args=[hoy.pk]),
+        json.dumps({"plaza": 0, "alumno": treinta[1].pk, "item": sin_turno.pk}), content_type="application/json",
+    )
+    assert r.status_code == 422 and not CambioDeHoy.objects.exists()
 
 
-def test_una_sesion_fuera_del_aula_de_musica_avisa(client, profesor, grupo, banda):
-    hoy = _sesion(grupo, profesor, 0, aula="referencia", cerrada=False)
-    client.force_login(profesor)
-    assert _hoy(client, hoy)["cuenta"] is False
+def test_el_panel_ya_no_habla_de_relevos_ni_sesiones():
+    from pathlib import Path
+
+    js = (Path(bandas.__file__).parent / "static" / "clases" / "banda_hoy.js").read_text()
+    for viejo in ("relevo", "sesiones_por_turno", "fuera_del_plan", "entra_nombre"):
+        assert viejo not in js, viejo
+    assert "sin_turno" in js
 
 
 def test_la_clase_trae_el_panel_y_la_tecla_b(client, profesor, grupo, banda):
@@ -542,35 +683,36 @@ def _falta(sesion, alumno_id):
 
 
 def _sesion_del_turno_2(banda, grupo, profesor):
+    """Una clase abierta con la canción del turno 2 en pantalla: (sesión, elemento)."""
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
     banda.refresh_from_db()
-    for dia in range(2):
-        _sesion(grupo, profesor, dia)
-    return _sesion(grupo, profesor, 7, cerrada=False)
+    pagina = _con_cancion(banda, 2, "Levitating")
+    hoy = _sesion(grupo, profesor, 7, cerrada=False)
+    return hoy, _item(hoy, grupo, pagina)
 
 
 def test_el_sustituto_es_quien_tuvo_el_puesto_el_turno_anterior(banda, grupo, profesor):
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     t1, t2 = banda.plan["turnos"][0], banda.plan["turnos"][1]
     _falta(hoy, t2["alumnos"][0])
-    d = bandas.banda_de_hoy(hoy)
+    d = bandas.banda_de_hoy(hoy, item)
     assert d["filas"][0]["falta"] is True
     assert d["filas"][0]["propuesto"] == t1["alumnos"][0]
 
 
 def test_si_el_anterior_tambien_falta_entra_el_que_menos_banda_lleva(banda, grupo, profesor):
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     t1, t2 = banda.plan["turnos"][0], banda.plan["turnos"][1]
     _falta(hoy, t2["alumnos"][0])
     _falta(hoy, t1["alumnos"][0])
-    d = bandas.banda_de_hoy(hoy)
+    d = bandas.banda_de_hoy(hoy, item)
     propuesto = d["filas"][0]["propuesto"]
     en_banda = {a for t in (t1, t2) for a in t["alumnos"]}
     assert propuesto is not None and propuesto not in en_banda  # nunca ha estado: cero turnos
 
 
 def test_400_sorteos_nunca_proponen_a_un_ausente_ni_a_quien_ya_toca(banda, grupo, profesor, treinta):
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     ids = [a.pk for a in treinta]
     azar = random.Random(0)
     for _ in range(400):
@@ -579,7 +721,7 @@ def test_400_sorteos_nunca_proponen_a_un_ausente_ni_a_quien_ya_toca(banda, grupo
         Asistencia.objects.bulk_create(
             [Asistencia(session=hoy, alumno_id=a, estado=Asistencia.FALTA) for a in faltan]
         )
-        d = bandas.banda_de_hoy(hoy)
+        d = bandas.banda_de_hoy(hoy, item)
         tocan = {f["titular"] for f in d["filas"] if f["titular"] and not f["falta"]}
         propuestos = [f["propuesto"] for f in d["filas"] if f["propuesto"] is not None]
         assert not set(propuestos) & faltan
@@ -591,38 +733,40 @@ def test_400_sorteos_nunca_proponen_a_un_ausente_ni_a_quien_ya_toca(banda, grupo
 def test_en_intercambio_lo_cubre_el_profesor(banda4, grupo4, profesor):
     bandas.generar(banda4, autor=profesor, azar=random.Random(1))
     banda4.refresh_from_db()
+    pagina = _con_cancion(banda4, 1, "Cuarto")
     hoy = _sesion(grupo4, profesor, 0, cerrada=False)
     _falta(hoy, banda4.plan["turnos"][0]["alumnos"][1])
-    fila = bandas.banda_de_hoy(hoy)["filas"][1]
+    fila = bandas.banda_de_hoy(hoy, _item(hoy, grupo4, pagina))["filas"][1]
     assert fila["lo_cubre_el_profesor"] is True and fila["propuesto"] is None
 
 
 def test_aceptar_y_deshacer_el_sustituto(client, banda, grupo, profesor):
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     t2 = banda.plan["turnos"][1]
     _falta(hoy, t2["alumnos"][0])
-    propuesto = bandas.banda_de_hoy(hoy)["filas"][0]["propuesto"]
+    propuesto = bandas.banda_de_hoy(hoy, item)["filas"][0]["propuesto"]
     client.force_login(profesor)
     url = reverse("clases:banda_hoy_cambio", args=[hoy.pk])
-    r = client.post(url, json.dumps({"plaza": 0, "alumno": propuesto}), content_type="application/json")
+    r = client.post(url, json.dumps({"plaza": 0, "alumno": propuesto, "item": item.pk}), content_type="application/json")
     assert r.status_code == 200, r.content
     assert r.json()["filas"][0]["cambio"] == propuesto
-    assert CambioDeHoy.objects.get(session=hoy).alumno_id == propuesto
-    r = client.post(url, json.dumps({"plaza": 0, "alumno": None}), content_type="application/json")
+    cambio = CambioDeHoy.objects.get(session=hoy)
+    assert (cambio.alumno_id, cambio.turno) == (propuesto, 2)
+    r = client.post(url, json.dumps({"plaza": 0, "alumno": None, "item": item.pk}), content_type="application/json")
     assert r.json()["filas"][0]["cambio"] is None
     assert not CambioDeHoy.objects.filter(session=hoy).exists()
 
 
 def test_no_se_pone_a_un_ausente_ni_a_quien_ya_toca(client, banda, grupo, profesor):
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     t2 = banda.plan["turnos"][1]
     ausente = next(a.pk for a in bandas.alumnado(grupo) if a.pk not in t2["alumnos"])
     _falta(hoy, ausente)
     client.force_login(profesor)
     url = reverse("clases:banda_hoy_cambio", args=[hoy.pk])
-    r = client.post(url, json.dumps({"plaza": 0, "alumno": ausente}), content_type="application/json")
+    r = client.post(url, json.dumps({"plaza": 0, "alumno": ausente, "item": item.pk}), content_type="application/json")
     assert r.status_code == 422
-    r = client.post(url, json.dumps({"plaza": 0, "alumno": t2["alumnos"][1]}), content_type="application/json")
+    r = client.post(url, json.dumps({"plaza": 0, "alumno": t2["alumnos"][1], "item": item.pk}), content_type="application/json")
     assert r.status_code == 422
     assert not CambioDeHoy.objects.exists()
 
@@ -696,7 +840,7 @@ def test_dos_fijos_se_turnan_y_uno_solo_toca_siempre(banda, treinta):
     eduardo, axel, carlos = (a.pk for a in treinta[:3])
     _anillos(banda, fijo={eduardo: ["bateria"], axel: ["bateria"], carlos: ["ukebajo"]})
     for semilla in range(100):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         e, a = _claves_de(plan, eduardo), _claves_de(plan, axel)
         assert e.count("bateria") == 8 and a.count("bateria") == 8, semilla
         assert all((x == "bateria") != (y == "bateria") for x, y in zip(e, a)), semilla
@@ -709,11 +853,11 @@ def test_un_fijo_con_dos_opciones_toma_la_primera_libre(banda, treinta):
     natalia, pedro = treinta[0].pk, treinta[1].pk
     _anillos(banda, fijo={natalia: ["electrica", "espanola"]})
     for semilla in range(50):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         assert _claves_de(plan, natalia) == ["electrica"] * 16
     _anillos(banda, fijo={natalia: ["electrica", "espanola"], pedro: ["electrica"]})
     for semilla in range(50):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         n, p = _claves_de(plan, natalia), _claves_de(plan, pedro)
         assert n.count("electrica") == 8 and p.count("electrica") == 8, semilla
         # El turno que no tiene la eléctrica, Natalia toca la española.
@@ -728,7 +872,7 @@ def test_el_fijo_que_descansa_rota_como_los_demas(banda, treinta):
     _anillos(banda, fijo={eduardo: ["bateria"], axel: ["bateria"]})
     rota_alguna_vez = 0
     for semilla in range(100):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         otras = [c for c in _claves_de(plan, axel) if c not in (None, "bateria")]
         rota_alguna_vez += bool(otras)
         assert "bateria" not in otras
@@ -739,7 +883,7 @@ def test_un_veto_se_respeta_junto_a_los_fijos(banda, treinta):
     eduardo, lola = treinta[0].pk, treinta[1].pk
     _anillos(banda, fijo={eduardo: ["bateria"]}, no={lola: ["teclado", "electrica"]})
     for semilla in range(50):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         assert not {"teclado", "electrica"} & set(_claves_de(plan, lola)), semilla
 
 
@@ -749,7 +893,7 @@ def test_un_fijo_vetado_en_su_puesto_no_lo_toca(banda, treinta):
     banda.alumnos = {str(a): {"anillo": "fijo", "puestos": ["bateria"], "no": ["bateria"]}}
     banda.save()
     assert bandas.preferencias(banda)[a]["no"] == ["bateria"]
-    plan = bandas.planificar(banda, 1, azar=random.Random(1))
+    plan = bandas.planificar(banda, azar=random.Random(1))
     assert "bateria" not in _claves_de(plan, a)
 
 
@@ -760,12 +904,11 @@ def test_los_de_fuera_no_entran_en_el_reparto(banda, grupo, profesor, treinta):
     fuera = [a.pk for a in treinta[:12]]
     _anillos(banda, fuera=fuera)
     for semilla in range(100):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         assert not set(fuera) & {a for t in plan["turnos"] for a in t["alumnos"]}, semilla
         assert all(None not in t["alumnos"] for t in plan["turnos"])  # 18 bastan para 6 plazas
-    # Tampoco al rellenar los huecos del turno en curso.
+    # Tampoco al rehacer un turno al que se le ha vaciado una plaza.
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
-    _sesion(grupo, profesor, 0)
     banda.refresh_from_db()
     bandas.poner(banda, 1, 3, None, autor=profesor)
     banda.refresh_from_db()
@@ -795,19 +938,19 @@ def test_el_sustituto_prefiere_a_un_rotante_antes_que_a_uno_de_fuera(banda, grup
     # presente sin plaza, va él primero.
     fuera = [a.pk for a in treinta[:23]]
     _anillos(banda, fuera=fuera)
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     t2 = banda.plan["turnos"][1]
     rotantes = [a.pk for a in treinta[23:]]
     libre = next(a for a in rotantes if a not in t2["alumnos"])
     titular = t2["alumnos"][0]
     _falta(hoy, titular)
     _falta(hoy, banda.plan["turnos"][0]["alumnos"][0])  # el que «ayuda» también falta
-    d = bandas.banda_de_hoy(hoy)
+    d = bandas.banda_de_hoy(hoy, item)
     assert d["filas"][0]["propuesto"] == libre
     assert [a["fuera"] for a in d["libres"]] == sorted(a["fuera"] for a in d["libres"])
     # Si el rotante libre también falta, entra uno de fuera.
     _falta(hoy, libre)
-    d = bandas.banda_de_hoy(hoy)
+    d = bandas.banda_de_hoy(hoy, item)
     assert d["filas"][0]["propuesto"] in fuera
 
 
@@ -821,7 +964,7 @@ def test_la_rotacion_sigue_siendo_justa_con_fijos_y_fuera(banda, treinta):
     _anillos(banda, fijo=fijos, fuera=fuera)
     bolsa = [a for a in ids if a not in fuera]
     for semilla in range(100):
-        plan = bandas.planificar(banda, 1, azar=random.Random(semilla))
+        plan = bandas.planificar(banda, azar=random.Random(semilla))
         total = dict.fromkeys(bolsa, 0)
         for n, t in enumerate(plan["turnos"], start=1):
             dentro = [a for a in t["alumnos"] if a is not None]
@@ -839,10 +982,10 @@ def test_la_rotacion_sigue_siendo_justa_con_fijos_y_fuera(banda, treinta):
 
 
 def test_sin_preferencias_el_plan_es_el_de_siempre(banda):
-    antes = bandas.planificar(banda, 1, azar=random.Random(7))
+    antes = bandas.planificar(banda, azar=random.Random(7))
     banda.alumnos = {}
     banda.save()
-    assert bandas.planificar(banda, 1, azar=random.Random(7)) == antes
+    assert bandas.planificar(banda, azar=random.Random(7)) == antes
 
 
 # === C657 — la tabla de alumnos ===
@@ -850,8 +993,9 @@ def test_sin_preferencias_el_plan_es_el_de_siempre(banda):
 
 def test_la_tabla_de_alumnos_se_guarda_y_regenera(client, profesor, grupo, banda, treinta):
     bandas.generar(banda, autor=profesor, azar=random.Random(1))
-    _sesion(grupo, profesor, 0)  # el turno 1 ha empezado: no se toca
     banda.refresh_from_db()
+    banda.turnos_previos = 1  # el turno 1 ya se tocó: no se mueve
+    banda.save(update_fields=["turnos_previos"])
     t1 = dict(banda.plan["turnos"][0])
     client.force_login(profesor)
     html = client.get(reverse("clases:banda_rejilla", args=[grupo.pk])).content.decode()
@@ -889,7 +1033,7 @@ def test_un_fijo_sin_plaza_de_su_puesto_avisa(client, profesor, grupo, banda, tr
     client.force_login(profesor)
     html = client.get(reverse("clases:banda_rejilla", args=[grupo.pk])).content.decode()
     assert 'id="aviso-fijos-sin-plaza"' in html and bandas.nombre_de(treinta[0]) in html
-    plan = bandas.planificar(banda, 1, azar=random.Random(1))
+    plan = bandas.planificar(banda, azar=random.Random(1))
     assert any(c is not None for c in _claves_de(plan, treinta[0].pk))  # rota como los demás
 
 
@@ -1093,8 +1237,7 @@ def test_el_reparto_rechaza_lo_que_no_cuadra(banda, grupo, grupo4, profesor, tre
 
 
 def test_200_sorteos_cada_presente_sale_una_vez_y_ningun_ausente(banda, grupo, profesor, treinta):
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
-    item = _item(hoy, grupo, _pagina("Levitating"))
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     ids = [a.pk for a in treinta]
     turno = banda.plan["turnos"][1]
     for semilla in range(200):
@@ -1117,7 +1260,7 @@ def test_200_sorteos_cada_presente_sale_una_vez_y_ningun_ausente(banda, grupo, p
         d = bandas.banda_de_hoy(hoy, item)
         for f in d["filas"]:
             if f["propuesto"] and azar.random() < 0.5:
-                bandas.cambiar_hoy(hoy, f["plaza"], f["propuesto"])
+                bandas.cambiar_hoy(hoy, f["plaza"], f["propuesto"], item)
         d = bandas.banda_de_hoy(hoy, item)
         tocan = [f["cambio"] or f["titular"] for f in d["filas"] if f["cambio"] or (f["titular"] and not f["falta"])]
         columnas = _columnas(d)
@@ -1137,16 +1280,18 @@ def test_200_sorteos_cada_presente_sale_una_vez_y_ningun_ausente(banda, grupo, p
 
 def test_en_intercambio_no_queda_nadie_para_las_columnas(banda4, grupo4, profesor, siete):
     bandas.generar(banda4, autor=profesor, azar=random.Random(1))
+    banda4.refresh_from_db()
+    pagina = _con_cancion(banda4, 1, "Cuarto")
     hoy = _sesion(grupo4, profesor, 0, cerrada=False)
-    assert all(not c["alumnos"] for c in bandas.banda_de_hoy(hoy)["resto"]["columnas"])
+    d = bandas.banda_de_hoy(hoy, _item(hoy, grupo4, pagina))
+    assert all(not c["alumnos"] for c in d["resto"]["columnas"])
 
 
 # === C847 — el panel de la clase habla con la vista ===
 
 
 def test_el_panel_trae_los_demas_y_guarda_el_cambio(client, profesor, grupo, banda, treinta):
-    hoy = _sesion_del_turno_2(banda, grupo, profesor)
-    item = _item(hoy, grupo, _pagina("Levitating"))
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
     client.force_login(profesor)
     url = reverse("clases:banda_hoy", args=[hoy.pk])
     d = client.get(url, {"item": item.pk}).json()
@@ -1176,6 +1321,60 @@ def test_el_panel_trae_los_demas_y_guarda_el_cambio(client, profesor, grupo, ban
         json.dumps({"plaza": 0, "alumno": libre, "item": item.pk}), content_type="application/json",
     )
     assert r.json()["resto"]["cancion"] == "Levitating" and libre not in [a for c in _columnas(r.json()).values() for a in c]
+
+
+def test_los_sustitutos_son_de_su_cancion(banda, grupo, profesor):
+    """C880: una clase con dos canciones tiene dos bandas, y cada una sus cambios."""
+    hoy, levitating = _sesion_del_turno_2(banda, grupo, profesor)
+    zombie = _item(hoy, grupo, _con_cancion(banda, 5, "Zombie"))
+    _falta(hoy, banda.plan["turnos"][1]["alumnos"][0])
+    propuesto = bandas.banda_de_hoy(hoy, levitating)["filas"][0]["propuesto"]
+    bandas.cambiar_hoy(hoy, 0, propuesto, levitating)
+    assert bandas.banda_de_hoy(hoy, levitating)["filas"][0]["cambio"] == propuesto
+    assert all(f["cambio"] is None for f in bandas.banda_de_hoy(hoy, zombie)["filas"])
+    assert CambioDeHoy.objects.get(session=hoy).turno == 2
+    with pytest.raises(ValidationError):
+        bandas.cambiar_hoy(hoy, 0, propuesto, None)  # sin canción no hay banda
+
+
+def test_un_titular_de_baja_cuenta_como_falta(banda, grupo, profesor):
+    hoy, item = _sesion_del_turno_2(banda, grupo, profesor)
+    t1, t2 = banda.plan["turnos"][0], banda.plan["turnos"][1]
+    baja = t2["alumnos"][0]
+    Enrollment.objects.filter(user_id=baja, group=grupo).update(is_active=False)
+    fila = bandas.banda_de_hoy(hoy, item)["filas"][0]
+    assert fila["falta"] is True
+    assert fila["propuesto"] is not None and fila["propuesto"] != baja
+    # Si el que «ayuda» es el que se ha ido, tampoco se le propone.
+    Enrollment.objects.filter(user_id=t1["alumnos"][0], group=grupo).update(is_active=False)
+    assert bandas.banda_de_hoy(hoy, item)["filas"][0]["propuesto"] not in (None, baja, t1["alumnos"][0])
+
+
+def test_la_migracion_calcula_los_turnos_previos_con_la_regla_de_antes(banda, grupo, profesor):
+    """C882: lo que la regla de las sesiones daba por empezado queda como tocado."""
+    from importlib import import_module
+
+    from django.apps import apps
+
+    migracion = import_module("clases.migrations.0033_banda_por_canciones")
+
+    def previos(**campos):
+        BandaDeGrupo.objects.filter(pk=banda.pk).update(**campos)
+        migracion.calcular_turnos_previos(apps, None)
+        banda.refresh_from_db()
+        return banda.turnos_previos
+
+    assert previos() == 0
+    for dia in range(3):  # el turno 1 entero y la primera sesión del 2
+        _sesion(grupo, profesor, dia)
+    _sesion(grupo, profesor, 3, aula="referencia")  # en otra aula: no cuenta
+    _sesion(grupo, profesor, 4, cerrada=False)  # abierta: no cuenta
+    _sesion(grupo, profesor, -3)  # antes del inicio: no cuenta
+    assert previos() == 2  # el 2 había empezado
+    assert previos(cuenta="todas") == 2  # 4 sesiones: el 3 sin empezar
+    assert previos(cuenta="todas", ajuste=1) == 3
+    assert previos(cuenta="musica", ajuste=-3) == 0
+    assert previos(cuenta="todas", ajuste=100) == 16  # nunca más que los turnos del plan
 
 
 def test_el_alumnado_no_apunta_el_reparto(client, profesor, grupo, banda, treinta):

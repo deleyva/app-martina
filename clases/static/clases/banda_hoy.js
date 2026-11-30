@@ -1,9 +1,11 @@
 /* La banda de hoy (fase 92): el panel de la tecla B en la clase.
  *
  * Pinta lo que devuelve `clases:banda_hoy`: quién toca cada puesto, quién le
- * ayuda (o, el último día del turno, a quién enseña) y, si falta un titular,
- * a quién poner. Un toque acepta el sustituto propuesto. Toda regla vive en
- * `clases/banda.py`; aquí solo se pinta y se envía.
+ * ayuda y, si falta un titular, a quién poner. Un toque acepta el sustituto
+ * propuesto. Toda regla vive en `clases/banda.py`; aquí solo se pinta y se envía.
+ *
+ * Desde la fase 122 la banda va por canciones: el turno es el de la canción
+ * que está en pantalla, así que el panel pregunta siempre con ese elemento.
  *
  * Debajo (fase 117), los que hoy no tienen puesto, en tres columnas: ukelele,
  * xilófono y coros. Cada uno sale en lo que prefiere; tocar un nombre y luego
@@ -185,18 +187,20 @@
       aviso('Este grupo aún no tiene banda.', { texto: 'Prepárala en la rejilla del curso', url: d.url_rejilla });
       return;
     }
-    document.getElementById('banda-titulo').textContent = d.relevo ? '🔁 Relevo' : '🎸 La banda de hoy';
-    var turno = 'Turno ' + d.turno + ' · sesión ' + d.sesion + ' de ' + d.sesiones_por_turno;
-    document.getElementById('banda-turno').textContent = turno;
-    if (d.fuera_del_plan) {
+    document.getElementById('banda-titulo').textContent = d.cancion && !d.sin_turno ? '🎸 La banda de «' + d.cancion + '»' : '🎸 La banda';
+    document.getElementById('banda-turno').textContent = d.turno ? 'Turno ' + d.turno + ' de ' + d.total_turnos : '';
+    if (d.sin_turno) {
       tabla.hidden = true;
-      aviso('Esta sesión cae en el turno ' + d.turno + ' y el curso tiene ' + d.total_turnos + '.',
-            { texto: 'Añade turnos en la rejilla', url: d.url_rejilla });
+      if (d.cancion) {
+        aviso('«' + d.cancion + '» no tiene turno de banda.', { texto: 'Dale uno en la rejilla', url: d.url_rejilla });
+      } else {
+        aviso('En pantalla no hay ninguna canción: la banda va por canciones. Pasa a la letra, la partitura o el vídeo de una.');
+      }
       return;
     }
-    aviso(d.cuenta ? '' : 'Esta sesión no es en el aula de música: al cerrarla, el turno no avanza.');
+    aviso('');
     tabla.hidden = false;
-    document.getElementById('banda-col3').textContent = d.relevo ? 'Enseña a' : 'Le ayuda si se atasca';
+    document.getElementById('banda-col3').textContent = 'Le ayuda si se atasca';
 
     d.filas.forEach(function (f) {
       var tr = el('tr', f.falta ? 'falta' : '');
@@ -238,7 +242,7 @@
       }
       tr.appendChild(hoy);
 
-      var tercera = d.relevo ? f.entra_nombre : (f.ayuda_nombre ? f.ayuda_nombre + (f.ayuda_falta ? ' (falta)' : '') : '');
+      var tercera = f.ayuda_nombre ? f.ayuda_nombre + (f.ayuda_falta ? ' (falta)' : '') : '';
       tr.appendChild(el('td', 'ayuda', tercera || '—'));
       cuerpo.appendChild(tr);
     });
