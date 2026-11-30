@@ -7620,7 +7620,7 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 
 **Vision.** El 📋 Resumen se calcula solo a partir del ChordPro, y a veces la forma que da no es la que el profesor quiere enseñar. Ahora el profesorado puede abrir el resumen, editarlo como texto (una fila por línea) y guardarlo; desde entonces esa canción enseña la variante guardada a todo el que abre su resumen, alumnado incluido, en Acordes, en Funciones y en cualquier tono. Se puede volver al resumen automático cuando se quiera.
 
-**Decisión sin preguntar (bandera de ambigüedad).** La variante es **de la canción y la guarda el profesorado**, como el tamaño de letra de la fase 79 (`LetraConAcordes.tamano`, `es_profesor`), y no de cada usuario. Si Jesús la quería por persona, cambia el modelo y se rehace.
+**Decisión sin preguntar (bandera de ambigüedad).** La variante es **de la canción y la guarda el profesorado**, como el tamaño de letra de la fase 79 (`LetraConAcordes.tamano`, `es_profesor`), y no de cada usuario. **Ratificada por Jesús el 2026-11-30: «no, no, sólo por canción».**
 
 **Formato del texto.** Una fila por línea. `Nombre: acordes` es una sección; las vueltas se separan con «·» (o «|») y una vuelta puede acabar en «×2» (o «x2»). Una línea sin «:» repite secciones: `Estrofa 2 · Estribillo`, con «(3 vueltas)» si cambia el número. Los acordes van en el tono original de la canción; el resumen los transporta y los pasa a grados como a los automáticos.
 
