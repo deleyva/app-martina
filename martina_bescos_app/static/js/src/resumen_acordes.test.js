@@ -118,7 +118,7 @@ describe("leerSecciones", () => {
     const { secciones, tonica } = leerSecciones(`[G]uno [N.C.]dos [*rit.]tres
 {comment: Compás de tres: cuenta un-dos-tres}
 [D]cuatro`);
-    expect(secciones).toEqual([{ nombre: null, acordes: ["G", "D"] }]);
+    expect(secciones).toEqual([{ nombre: null, acordes: ["G", "D"], lineas: [0, 1] }]);
     expect(tonica).toEqual({ altura: 7, menor: false });
   });
 
@@ -199,6 +199,108 @@ describe("forma", () => {
         for (let k = 0, veces = 1 + azar(4); k < veces; k++) for (const a of patron) for (let d = 0, dur = 1 + azar(2); d < dur; d++) s.push(a);
       }
       expect(colapsar(expandir(forma(s)))).toEqual(colapsar(s));
+    }
+  });
+});
+
+// Las vueltas como se leen en el resumen: «C G Am F · C G F C G ×2».
+const escrita = (f) => f.map((v) => v.acordes.join(" ") + (v.veces > 1 ? ` ×${v.veces}` : "")).join(" · ");
+const seccion = (texto) => leerSecciones(texto).secciones[0];
+const escritaDe = (texto) => { const s = seccion(texto); return escrita(forma(s.acordes, s.lineas)); };
+
+describe("las líneas de la letra son frases", () => {
+  test("leerSecciones dice dónde empieza cada línea, también en {chorus}", () => {
+    const { secciones } = leerSecciones(`{soc}
+[F]No es placer, es [G]necesidad,
+es [Am]viento, es [G]lluvia y es [F]fuego.
+{eoc}
+{chorus}`);
+    expect(secciones[0].lineas).toEqual([0, 2]);
+    expect(secciones[1].lineas).toEqual([0, 2]);
+  });
+
+  // Fase 124: el caso que vio Jesús. Antes, «C G Am · F C G ×2 · C G Am F C G F C».
+  test("Al cantar: ninguna vuelta inventada a caballo de dos frases", () => {
+    expect(escritaDe(`{start_of_verse: Estrofa 1}
+[C]Al cantar me [G]puedo olvidar de [Am]todos los malos mo[F]mentos,
+[C]convertir [G]en [F]virtud de[C]fectos.   [G]-
+[C]Desterrar la [G]vulgaridad [Am]aunque solo sea un mo[F]mento,
+[C]y sentir, [G]que no [F]estamos [C]muertos.
+{end_of_verse}`)).toBe("C G Am F · C G F C G · C G Am F · C G F C");
+    expect(escritaDe(`{start_of_chorus: Estribillo}
+[F]No es placer, es [G]necesidad,
+es [Am]viento, es [G]lluvia y es [F]fuego.
+[C]Derramar [G]todos [F]mis [C]secretos.     [G]-
+{end_of_chorus}`)).toBe("F G Am G F · C G F C G");
+  });
+
+  test("la vuelta de verdad se queda: empieza en línea, o se frasea igual cada vez", () => {
+    // Estrofa 2 de Al cantar: cinco líneas, la media estrofa dos veces.
+    expect(escritaDe(`{sov}
+[C]Y busqué en el [G]fondo del mar,
+en [Am]las montañas y en el [F]cielo,
+[C]la manera de [G]hacer [F]realidad [C]mis sueños.
+[C]Encontré en el [G]corazón el [Am]mapa de los [F]sentimientos,
+[C]ya lo ves, [G]no [F]estaba [C]tan lejos.
+{eov}`)).toBe("C G Am F C G F C ×2");
+    // Blinding Lights: la letra entra un acorde antes del bucle, en las dos vueltas.
+    expect(escritaDe(`{sov}
+[G]uno [G/F]dos [G/E]tres [Dm]cua
+[Am]tro
+[C]cin[G]co
+[Dm]seis
+[Am]siete
+[C]ocho [G]nueve
+{eov}`)).toBe("G G/F G/E · Dm Am C G ×2");
+    // Hit the Road Jack: el bucle empieza en línea, aunque acabe a mitad de una.
+    expect(escritaDe(`{sov}
+[Am]a [G]b [F]c [E7]d [Am]e [G]f
+[F]g [E7]h [Am]i [G]j [F]k [E7]l
+{eov}`)).toBe("Am G F E7 ×3");
+  });
+
+  test("un acorde que sigue sonando al cambiar de línea empieza la frase nueva", () => {
+    // Sweet Home Alabama: «…F C [D]» y la línea siguiente «[D] Cadd9 G».
+    expect(escritaDe(`{sov}
+[D]a [Cadd9]b [G]c [F]d [C]e [D]f
+[D]g [Cadd9]h [G]i
+[D]j [Cadd9]k [G]l
+{eov}`)).toBe("D Cadd9 G F C · D Cadd9 G ×2");
+  });
+
+  test("lo que no se repite va en frases de al menos cuatro acordes", () => {
+    expect(escritaDe("{sov}\n[D]uno\n[Bm]dos\n{eov}")).toBe("D Bm");
+    expect(escritaDe("{sov}\n[Cmaj7]a [G]b\n[Em]c [D]d\n[Cmaj7]e [G]f\n{eov}")).toBe("Cmaj7 G Em D Cmaj7 G");
+    // Perfect: «G · Em C G D · G Em · C D» se junta en dos frases.
+    expect(escritaDe("{sov}\n[G]a\n[Em]b [C]c [G]d [D]e\n[G]f [Em]g\n[C]h [D]i\n{eov}")).toBe("G Em C G D · G Em C D");
+  });
+
+  test("repetir otra sección no depende de por dónde corte la letra", () => {
+    const r = resumir(leerSecciones(`{start_of_verse: Estrofa 1}
+[C]a [G]b [Am]c [F]d
+[C]e [G]f [F]g [C]h
+{end_of_verse}
+{start_of_verse: Estrofa 2}
+[C]a [G]b
+[Am]c [F]d [C]e [G]f [F]g [C]h
+{end_of_verse}`).secciones);
+    expect(r.map((s) => s.repite)).toEqual([false, true]);
+  });
+
+  test("propiedad: con cualquier reparto en líneas, el resumen solo pierde cuánto dura cada acorde", () => {
+    let semilla = 13;
+    const azar = (n) => { semilla = (semilla * 1103515245 + 12345) % 2147483648; return semilla % n; };
+    const ALFABETO = ["C", "G", "Am", "F"];
+    for (let caso = 0; caso < 3000; caso++) {
+      const s = [];
+      const largo = azar(40);
+      while (s.length < largo) {
+        const patron = Array.from({ length: 1 + azar(5) }, () => ALFABETO[azar(ALFABETO.length)]);
+        for (let k = 0, veces = 1 + azar(4); k < veces; k++) for (const a of patron) for (let d = 0, dur = 1 + azar(2); d < dur; d++) s.push(a);
+      }
+      const lineas = s.length ? [0] : [];
+      for (let i = 1; i < s.length; i++) if (!azar(3)) lineas.push(i);
+      expect(colapsar(expandir(forma(s, lineas)))).toEqual(colapsar(s));
     }
   });
 });

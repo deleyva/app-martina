@@ -65,8 +65,10 @@ export function tonicaDe(nombre) {
 }
 
 // Las secciones de la canción, en orden, cada una con sus acordes tal cual.
-//   { tonica: {altura, menor} | null, secciones: [{ nombre, acordes }] }
-// `nombre` es null para acordes que no caen en ninguna sección.
+//   { tonica: {altura, menor} | null, secciones: [{ nombre, acordes, lineas }] }
+// `nombre` es null para acordes que no caen en ninguna sección. `lineas` dice
+// dónde empieza cada línea de la letra (posiciones en `acordes`): las líneas
+// son las frases, y el resumen no las parte por la mitad.
 export function leerSecciones(texto) {
   const secciones = [];
   let entorno = null;   // { tipo, seccion }; seccion null en ritmo, tab…
@@ -74,8 +76,8 @@ export function leerSecciones(texto) {
   let ultimoEstribillo = null;
   let clave = null;
   let primero = null;
-  const nueva = (nombre, acordes = []) => {
-    const s = { nombre, acordes: [...acordes] };
+  const nueva = (nombre, acordes = [], lineas = []) => {
+    const s = { nombre, acordes: [...acordes], lineas: [...lineas] };
     secciones.push(s);
     return s;
   };
@@ -99,7 +101,7 @@ export function leerSecciones(texto) {
       } else if (nombre === "chorus" && !entorno) {
         // `{chorus}`: «otra vez el estribillo», sin volver a escribirlo.
         suelta = null;
-        if (ultimoEstribillo) nueva(valor || ultimoEstribillo.nombre, ultimoEstribillo.acordes);
+        if (ultimoEstribillo) nueva(valor || ultimoEstribillo.nombre, ultimoEstribillo.acordes, ultimoEstribillo.lineas);
       } else if (COMENTARIOS.has(nombre) && !entorno && esNombreDeSeccion(valor)) {
         suelta = nueva(valor);
       }
@@ -111,6 +113,7 @@ export function leerSecciones(texto) {
     if (!primero) primero = acordes[0];
     let destino = entorno ? entorno.seccion : suelta;
     if (!destino) destino = suelta = nueva(null);
+    destino.lineas.push(destino.acordes.length);
     destino.acordes.push(...acordes);
   }
   // La tonalidad: la de {key} si se entiende; si no, el primer acorde, que
@@ -135,14 +138,50 @@ export function familia(nombre) {
 // igualdad, el más corto). Un solo acorde repetido solo cuenta como vuelta si
 // es la sección entera: «Am Am» a caballo entre dos líneas es un acorde que
 // sigue sonando, no una vuelta, y partir por ahí rompía «Am Em Dm Am Am Em».
-export function vueltas(secuencia) {
+//
+// Con `lineas` (dónde empieza cada línea de la letra), las líneas son frases,
+// y una vuelta repetida tiene que respetarlas: o empieza al principio de una
+// línea, o cabe entera en una, o todas sus repeticiones caen igual en la
+// frase (Blinding Lights: la letra entra un acorde antes del bucle, y entra
+// así en cada vuelta). Sin esta regla, en «Al cantar» salía «F C G ×2» con
+// el F de «momentos» y el «C G» de «convertir en»: los mismos acordes
+// seguidos por casualidad, cada vez en un sitio distinto de la frase. Lo que
+// no se repite se escribe por frases (ver `partir`).
+export function vueltas(secuencia, lineas) {
   const s = secuencia || [];
+  const inicios = lineas ? new Set(lineas) : null;
+  const lineaDe = (p) => {
+    let n = 0;
+    for (const i of inicios) if (i <= p && i > n) n = i;
+    return n;
+  };
+  // Dónde corta la letra dentro de cada repetición. Mismo fraseo = algún
+  // corte, y el mismo en todas; sin ningún corte no hay nada que lo pruebe
+  // («C G ×2» a caballo de dos líneas en «Al cantar» es otra casualidad).
+  const fraseo = (desde, p) => {
+    const cortes = [];
+    for (let j = 1; j < p; j++) if (inicios.has(desde + j)) cortes.push(j);
+    return cortes.join();
+  };
+  const mismoFraseo = (i, p, k) => {
+    const primero = fraseo(i, p);
+    if (!primero) return false;
+    for (let r = 1; r < k; r++) if (fraseo(i + r * p, p) !== primero) return false;
+    return true;
+  };
+  const alineada = (i, p, k) => !inicios || i === 0 || inicios.has(i) ||
+    lineaDe(i) === lineaDe(i + p * k - 1) || mismoFraseo(i, p, k);
   const iguales = (a, b, p) => {
     for (let j = 0; j < p; j++) if (s[a + j] !== s[b + j]) return false;
     return true;
   };
   const out = [];
   let suelto = [];
+  let desde = 0;
+  const soltar = () => {
+    for (const trozo of partir(suelto, desde, inicios)) out.push({ acordes: trozo, veces: 1 });
+    suelto = [];
+  };
   let i = 0;
   while (i < s.length) {
     let mejorP = 0;
@@ -151,15 +190,43 @@ export function vueltas(secuencia) {
       let k = 1;
       while (i + (k + 1) * p <= s.length && iguales(i, i + k * p, p)) k++;
       if (p === 1 && !(i === 0 && k === s.length)) continue;
-      if (k >= 2 && p * k > mejorP * mejorK) { mejorP = p; mejorK = k; }
+      if (k >= 2 && p * k > mejorP * mejorK && alineada(i, p, k)) { mejorP = p; mejorK = k; }
     }
-    if (!mejorP) { suelto.push(s[i]); i++; continue; }
-    if (suelto.length) { out.push({ acordes: suelto, veces: 1 }); suelto = []; }
+    if (!mejorP) {
+      if (!suelto.length) desde = i;
+      suelto.push(s[i]);
+      i++;
+      continue;
+    }
+    soltar();
     out.push({ acordes: s.slice(i, i + mejorP), veces: mejorK });
     i += mejorP * mejorK;
   }
-  if (suelto.length) out.push({ acordes: suelto, veces: 1 });
+  soltar();
   return out;
+}
+
+// Un tramo sin repetición, partido en frases por las líneas de la letra.
+// Cada frase junta líneas hasta tener al menos FRASE acordes, y una cola más
+// corta va con la frase anterior: «D Bm» o «Cmaj7 G · Em D · Cmaj7 G» no se
+// parten, la Estrofa 1 de «Al cantar» sale en sus cuatro frases.
+const FRASE = 4;
+
+function partir(acordes, desde, inicios) {
+  if (!acordes.length) return [];
+  if (!inicios) return [acordes];
+  const trozos = [];
+  let actual = [];
+  acordes.forEach((a, j) => {
+    if (j > 0 && inicios.has(desde + j) && colapsar(actual).length >= FRASE) {
+      trozos.push(actual);
+      actual = [];
+    }
+    actual.push(a);
+  });
+  if (trozos.length && colapsar(actual).length < FRASE) trozos[trozos.length - 1].push(...actual);
+  else trozos.push(actual);
+  return trozos;
 }
 
 export function expandir(lista) {
@@ -182,11 +249,25 @@ const fichas = (lista) => lista.reduce((n, v) => n + v.acordes.length, 0);
 // después («G G Em Em C D G G» ×2 → «G Em C D G ×2»), o vueltas sobre la
 // secuencia ya plegada, que encuentra la vuelta cuando la letra la escribe
 // irregular. Lo único que se pierde es cuánto dura cada acorde:
-// `colapsar(expandir(forma(s)))` es siempre `colapsar(s)`.
-export function forma(secuencia) {
-  const cruda = vueltas(secuencia).map((v) => ({ acordes: colapsar(v.acordes), veces: v.veces }));
-  const plegada = vueltas(colapsar(secuencia));
-  return fichas(plegada) < fichas(cruda) ? plegada : cruda;
+// `colapsar(expandir(forma(s, lineas)))` es siempre `colapsar(s)`.
+// Al plegar, una línea que empieza con el acorde que ya sonaba empieza en
+// ese acorde (Sweet Home Alabama: «…F C [D]» y la línea siguiente «[D] Cadd9
+// G»: la vuelta es «D Cadd9 G»).
+export function forma(secuencia, lineas) {
+  const cruda = vueltas(secuencia, lineas).map((v) => ({ acordes: colapsar(v.acordes), veces: v.veces }));
+  const inicios = lineas ? new Set(lineas) : null;
+  const plegada = [];
+  const lineasPlegadas = inicios ? [] : undefined;
+  secuencia.forEach((x, i) => {
+    const sigue = i > 0 && x === secuencia[i - 1];
+    if (inicios && inicios.has(i)) {
+      const donde = sigue ? plegada.length - 1 : plegada.length;
+      if (lineasPlegadas[lineasPlegadas.length - 1] !== donde) lineasPlegadas.push(donde);
+    }
+    if (!sigue) plegada.push(x);
+  });
+  const porPlegada = vueltas(plegada, lineasPlegadas);
+  return fichas(porPlegada) < fichas(cruda) ? porPlegada : cruda;
 }
 
 const mismaLista = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -205,18 +286,21 @@ function enBucle(acordes) {
 //   { nombre, vueltas, repite, veces }
 // Repite si escribe lo mismo, o si las dos son una sola vuelta que suena
 // igual en bucle. `veces` solo cuando cambia el número de vueltas (el primer
-// Estribillo de Levitating tiene una instrumental más).
+// Estribillo de Levitating tiene una instrumental más). Para comparar se usa
+// la forma sin las líneas: la Estrofa 2 puede cortar la letra por otro sitio
+// y repetir igual la Estrofa 1. Las líneas solo deciden cómo se escribe.
 export function resumir(secciones) {
   const vistas = [];
   return secciones.map((s) => {
-    const v = forma(s.acordes);
+    const v = forma(s.acordes, s.lineas);
+    const c = forma(s.acordes);
     const fam = familia(s.nombre);
     const previas = vistas.filter((x) => x.familia === fam);
-    vistas.push({ familia: fam, vueltas: v });
-    if (previas.some((x) => mismasVueltas(x.vueltas, v))) return { nombre: s.nombre, vueltas: v, repite: true, veces: null };
-    const igual = v.length === 1 && previas.find((x) => x.vueltas.length === 1 &&
-      mismaLista(enBucle(x.vueltas[0].acordes), enBucle(v[0].acordes)));
-    if (igual) return { nombre: s.nombre, vueltas: v, repite: true, veces: igual.vueltas[0].veces === v[0].veces ? null : v[0].veces };
+    vistas.push({ familia: fam, vueltas: c });
+    if (previas.some((x) => mismasVueltas(x.vueltas, c))) return { nombre: s.nombre, vueltas: v, repite: true, veces: null };
+    const igual = c.length === 1 && previas.find((x) => x.vueltas.length === 1 &&
+      mismaLista(enBucle(x.vueltas[0].acordes), enBucle(c[0].acordes)));
+    if (igual) return { nombre: s.nombre, vueltas: v, repite: true, veces: igual.vueltas[0].veces === c[0].veces ? null : c[0].veces };
     return { nombre: s.nombre, vueltas: v, repite: false, veces: null };
   });
 }
