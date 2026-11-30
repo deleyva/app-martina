@@ -31,3 +31,9 @@ export function progresionDelInforme(bloque) {
   if (clave !== '') return { estado: 'puesta', clave, estilo: estiloCualitativa(clave) };
   return { estado: bloque?.con_datos ? 'sin_calificar' : 'sin_datos', clave: '', estilo: estiloCualitativa('') };
 }
+
+// Los comentarios de la evaluación que van al informe (fase 125): solo los que
+// el profesor marcó. Un comentario sin marcar es para él y no sale impreso.
+export function comentariosDelInforme(bloque) {
+  return (bloque?.comentarios || []).filter((c) => c.en_informe === true);
+}

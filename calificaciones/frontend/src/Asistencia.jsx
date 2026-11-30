@@ -1,9 +1,14 @@
 // La pestaña ASISTENCIA (fase 102): lo que se marcó al pasar lista, por alumno,
 // en el trimestre de la barra. Es del profesor y lo enseña todo, también las
 // notas que no van al informe. Lo que va al informe se elige aquí o en clase.
+//
+// Desde la fase 125 también están los comentarios de la evaluación: su botón
+// en una columna y, al abrir la fila, la lista con su casilla «En el informe».
 
 import { Fragment, useState } from 'react';
-import { ChevronDown, ChevronRight, ClipboardList, FileText } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardList, FileText, MessageSquare } from 'lucide-react';
+import ComentariosEvaluacion from './ComentariosEvaluacion.jsx';
+import { nombreDe } from './alumnos.js';
 import { TERM_LARGOS } from './estilos.js';
 
 // «2026-10-07» → «07/10». Sin `Date`, que con la zona horaria puede correr un día.
@@ -64,7 +69,36 @@ function Marca({ marca, materiales, onNotaEnInforme, guardando }) {
   );
 }
 
-export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInforme, onVerInforme, guardando }) {
+// Un comentario de la evaluación en el detalle de la fila, como una marca de clase.
+function ComentarioDeLaFila({ comentario, onInforme }) {
+  return (
+    <li className="flex flex-col sm:flex-row sm:items-start gap-2 py-2 border-b border-slate-100 last:border-0">
+      <div className="flex items-center gap-2 sm:w-56 flex-shrink-0">
+        <span className="text-xs font-black text-slate-700 w-12">
+          {comentario.pendiente ? '…' : fechaCorta(comentario.fecha.slice(0, 10))}
+        </span>
+        <span className="text-[11px] text-indigo-500 font-bold flex items-center gap-1">
+          <MessageSquare size={11} /> Comentario
+        </span>
+      </div>
+      <span className="text-xs text-slate-600 flex-1 min-w-0 whitespace-pre-wrap break-words">{comentario.texto}</span>
+      <label className={`flex items-center gap-1.5 text-[11px] font-bold flex-shrink-0 cursor-pointer ${comentario.en_informe ? 'text-indigo-600' : 'text-slate-400'}`}>
+        <input
+          type="checkbox"
+          className="w-4 h-4 accent-indigo-600"
+          checked={comentario.en_informe}
+          disabled={comentario.pendiente}
+          onChange={(e) => onInforme(comentario.id, e.target.checked)}
+        />
+        En el informe
+      </label>
+    </li>
+  );
+}
+
+export default function Asistencia({
+  datos, asistencia, trimestre, orden, comentar, onNotaEnInforme, onVerInforme, guardando,
+}) {
   const [abierto, setAbierto] = useState(null);
   const [soloConAlgo, setSoloConAlgo] = useState(false);
 
@@ -75,8 +109,13 @@ export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInfor
   const materiales = Object.fromEntries(asistencia.materiales.map((m) => [m.clave, m.nombre]));
   const clases = asistencia.clases[trimestre] || 0;
   const filas = datos.alumnos
-    .map((a) => ({ alumno: a, bloque: asistencia.alumnos[String(a.id)]?.[trimestre] }))
-    .filter((f) => f.bloque && (!soloConAlgo || f.bloque.marcas.length));
+    .map((a) => ({
+      alumno: a,
+      bloque: asistencia.alumnos[String(a.id)]?.[trimestre],
+      comentarios: a.trimestres[trimestre]?.comentarios || [],
+    }))
+    .filter((f) => f.bloque && (!soloConAlgo || f.bloque.marcas.length || f.comentarios.length));
+  const columnas = 6 + asistencia.materiales.length;
 
   return (
     <div className="space-y-4 max-w-6xl mx-auto">
@@ -87,7 +126,7 @@ export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInfor
             ASISTENCIA · {TERM_LARGOS[trimestre].toUpperCase()}
           </h3>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            {clases === 1 ? '1 clase' : `${clases} clases`} con lista pasada. Las notas solo salen en el informe si las marcas.
+            {clases === 1 ? '1 clase' : `${clases} clases`} con lista pasada. Las notas y los comentarios solo salen en el informe si los marcas.
           </p>
         </div>
         <label className="flex items-center gap-2 text-xs font-bold text-slate-500 cursor-pointer">
@@ -107,15 +146,17 @@ export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInfor
                 <th key={m.clave} className="px-3 py-3">Sin {m.nombre.toLowerCase()}</th>
               ))}
               <th className="px-3 py-3">Notas</th>
+              <th className="px-3 py-3">Comentarios</th>
               <th className="px-3 py-3" />
             </tr>
           </thead>
           <tbody>
-            {filas.map(({ alumno, bloque }) => {
+            {filas.map(({ alumno, bloque, comentarios }) => {
               const notas = bloque.marcas.filter((m) => m.nota);
               const enInforme = notas.filter((m) => m.nota_en_informe).length;
               const estaAbierto = abierto === alumno.id;
-              const conAlgo = bloque.marcas.length > 0;
+              const conAlgo = bloque.marcas.length > 0 || comentarios.length > 0;
+              const alInforme = (id, valor) => comentar.enInforme(alumno.id, trimestre, id, valor);
               return (
                 <Fragment key={alumno.id}>
                   <tr
@@ -127,7 +168,8 @@ export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInfor
                         {conAlgo
                           ? (estaAbierto ? <ChevronDown size={14} className="text-slate-400" /> : <ChevronRight size={14} className="text-slate-400" />)
                           : <span className="w-[14px]" />}
-                        {alumno.nombre}
+                        {nombreDe(alumno, orden)}
+                        {alumno.subgrupo && <span className="text-[9px] text-slate-400 font-bold">{alumno.subgrupo}</span>}
                       </span>
                     </td>
                     <Cifra valor={bloque.faltas} color="text-red-600" />
@@ -137,6 +179,18 @@ export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInfor
                     ))}
                     <td className="px-3 py-2 text-center text-xs font-bold text-slate-500">
                       {notas.length ? `${notas.length}${enInforme ? ` · ${enInforme} en informe` : ''}` : <span className="text-slate-200">—</span>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex justify-center">
+                        <ComentariosEvaluacion
+                          alumno={alumno}
+                          etiqueta={TERM_LARGOS[trimestre]}
+                          comentarios={comentarios}
+                          onCrear={(texto, valor) => comentar.crear(alumno.id, trimestre, texto, valor)}
+                          onInforme={alInforme}
+                          onBorrar={(id) => comentar.borrar(alumno.id, trimestre, id)}
+                        />
+                      </div>
                     </td>
                     <td className="px-3 py-2 text-right">
                       <button
@@ -151,8 +205,11 @@ export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInfor
                   </tr>
                   {estaAbierto && (
                     <tr className="border-b border-slate-100 bg-indigo-50/20">
-                      <td colSpan={5 + asistencia.materiales.length} className="px-6 py-2">
+                      <td colSpan={columnas} className="px-6 py-2">
                         <ul>
+                          {comentarios.map((c) => (
+                            <ComentarioDeLaFila key={c.id} comentario={c} onInforme={alInforme} />
+                          ))}
                           {bloque.marcas.map((marca) => (
                             <Marca
                               key={marca.sesion}
@@ -171,7 +228,7 @@ export default function Asistencia({ datos, asistencia, trimestre, onNotaEnInfor
             })}
             {filas.length === 0 && (
               <tr>
-                <td colSpan={5 + asistencia.materiales.length} className="px-4 py-8 text-center text-xs text-slate-400">
+                <td colSpan={columnas} className="px-4 py-8 text-center text-xs text-slate-400">
                   {soloConAlgo ? 'Nadie tiene nada marcado en esta evaluación.' : 'No hay alumnado matriculado.'}
                 </td>
               </tr>

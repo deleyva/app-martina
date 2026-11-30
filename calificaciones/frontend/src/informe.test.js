@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { QUALITATIVE_OPTIONS } from './estilos.js';
-import { notaDelInforme, progresionDelInforme } from './informe.js';
+import { comentariosDelInforme, notaDelInforme, progresionDelInforme } from './informe.js';
 
 // Un bloque de trimestre como el que manda el servidor, con medias llamativas.
 function bloque(manual, medias = {}, con_datos = true) {
@@ -72,5 +72,25 @@ describe('la progresión por evaluación', () => {
     expect(progresionDelInforme(bloque('', {}, false)).estado).toBe('sin_datos');
     // Una nota puesta a mano en una evaluación sin instrumentos se enseña igual.
     expect(progresionDelInforme(bloque('BI', {}, false)).estado).toBe('puesta');
+  });
+});
+
+describe('los comentarios del informe (C908)', () => {
+  const c = (id, en_informe, texto = `Comentario ${id}`) => ({ id, texto, en_informe, fecha: '2026-11-30T10:00:00', autor: 'Profe' });
+
+  test('salen solo los marcados, en su orden', () => {
+    const bloqueConComentarios = { comentarios: [c(1, true), c(2, false), c(3, true), c(4, false)] };
+    expect(comentariosDelInforme(bloqueConComentarios).map((x) => x.id)).toEqual([1, 3]);
+  });
+
+  test('ninguno sin marcar pasa, por mucho que se parezca a «sí»', () => {
+    for (const valor of [false, undefined, null, 0, 1, 'true', 'on', '']) {
+      expect(comentariosDelInforme({ comentarios: [c(1, valor)] })).toEqual([]);
+    }
+  });
+
+  test('sin comentarios o sin bloque, lista vacía', () => {
+    expect(comentariosDelInforme({})).toEqual([]);
+    expect(comentariosDelInforme(undefined)).toEqual([]);
   });
 });

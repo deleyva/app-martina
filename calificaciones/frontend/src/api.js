@@ -87,6 +87,19 @@ export const api = {
   editarPrueba: (id, campos) => enviar(`/calificaciones/prueba/${id}/`, campos),
   // `paso`: -1 lo adelanta un puesto, 1 lo atrasa. El orden es del plan.
   moverInstrumento: (id, paso) => enviar(`/calificaciones/instrumento/${id}/mover/`, { paso }),
+  // Comentarios de cada evaluación (fase 125). Los tres contestan con el bloque del alumno.
+  crearComentario: (alumno, trimestre, texto, enInforme) =>
+    enviar(`${config.base}comentario/`, { alumno, trimestre, texto, en_informe: enInforme ? '1' : '0' }),
+  comentarioEnInforme: (id, valor) => enviar(`${config.base}comentario/${id}/`, { en_informe: valor ? '1' : '0' }),
+  borrarComentario: (id) => enviar(`${config.base}comentario/${id}/`, { borrar: '1' }),
+  // Subgrupos de un grupo mixto (fase 125): las letras posibles y lo que propone cada foto.
+  subgrupos: () => pedir(`${config.base}subgrupos/`),
+  guardarSubgrupos: (asignaciones) =>
+    pedir(`${config.base}subgrupos/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ asignaciones }),
+    }),
 };
 
 export const rutaGrupo = (id, trimestre) => `${config.ruta_grupo.replace('{id}', id)}?t=${trimestre}`;

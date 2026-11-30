@@ -2,6 +2,7 @@ from django.contrib import admin
 
 from .models import (
     CambioNota,
+    ComentarioEvaluacion,
     Criterio,
     Evidencia,
     FotoAlumno,
@@ -78,6 +79,13 @@ class EvidenciaAdmin(admin.ModelAdmin):
 @admin.register(NotaManual)
 class NotaManualAdmin(admin.ModelAdmin):
     list_display = ["alumno", "group", "ambito", "calificacion", "updated_at"]
+    raw_id_fields = ["alumno"]
+
+
+@admin.register(ComentarioEvaluacion)
+class ComentarioEvaluacionAdmin(admin.ModelAdmin):
+    list_display = ["alumno", "group", "trimestre", "en_informe", "created_at"]
+    list_filter = ["trimestre", "en_informe"]
     raw_id_fields = ["alumno"]
 
 

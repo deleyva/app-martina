@@ -693,6 +693,40 @@ class NotaManual(models.Model):
         return f"{self.alumno} · {self.get_ambito_display()}: {self.calificacion}"
 
 
+class ComentarioEvaluacion(models.Model):
+    """Un comentario sobre un alumno en una evaluación entera (fase 125).
+
+    Es el comentario de una tarea (una `Evidencia` de texto), pero de la
+    evaluación y no de una prueba: no cuelga de ningún plan, así que existe
+    aunque la evaluación no tenga plan todavía. Puede haber varios.
+
+    **No va al informe salvo que se marque**, como las notas de clase (fase
+    102): lo que se escribe para uno mismo no puede acabar impreso por despiste.
+    """
+
+    group = models.ForeignKey(Group, on_delete=models.CASCADE, related_name="comentarios_evaluacion")
+    alumno = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="comentarios_evaluacion"
+    )
+    trimestre = models.PositiveSmallIntegerField(choices=TRIMESTRES)
+    texto = models.TextField()
+    en_informe = models.BooleanField(default=False, verbose_name="En el informe")
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["group", "alumno", "trimestre"])]
+        verbose_name = "Comentario de evaluación"
+        verbose_name_plural = "Comentarios de evaluación"
+
+    def __str__(self):
+        return f"{self.alumno} · {self.get_trimestre_display()}: {self.texto[:40]}"
+
+
 class CambioNota(models.Model):
     """Cada cambio de una nota, con antes y después. Deshacer añade otro cambio; nunca borra."""
 

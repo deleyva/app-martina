@@ -10,7 +10,8 @@ import {
   PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip,
 } from 'recharts';
 import { TERMS, TERM_LABELS, TERM_LARGOS, estiloDeNota, numero } from './estilos.js';
-import { notaDelInforme, progresionDelInforme } from './informe.js';
+import { comentariosDelInforme, notaDelInforme, progresionDelInforme } from './informe.js';
+import { nombreDe } from './alumnos.js';
 
 // Faltas, retrasos y material del trimestre, con fechas, y las notas que el
 // profesor marcó para el informe (fase 102). Solo lee `informe`, que el
@@ -77,10 +78,12 @@ function AsistenciaDelInforme({ asistencia, alumno, trimestre }) {
   );
 }
 
-export default function Informes({ datos, alumno, trimestre, onElegir, asistencia }) {
+export default function Informes({ datos, alumno, trimestre, orden, onElegir, asistencia }) {
   const bloque = datos.trimestres[trimestre];
   const suyo = alumno.trimestres[trimestre];
   const nota = notaDelInforme(suyo);
+  // Los comentarios de la evaluación que el profesor marcó (fase 125).
+  const comentarios = comentariosDelInforme(suyo);
   const q = nota.estilo;
 
   const competencias = bloque.competencias.map((ce) => ({
@@ -99,7 +102,7 @@ export default function Informes({ datos, alumno, trimestre, onElegir, asistenci
           value={alumno.id}
           onChange={(e) => onElegir(parseInt(e.target.value, 10))}
         >
-          {datos.alumnos.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+          {datos.alumnos.map((s) => <option key={s.id} value={s.id}>{nombreDe(s, orden)}</option>)}
         </select>
         <button
           onClick={() => window.print()}
@@ -239,6 +242,15 @@ export default function Informes({ datos, alumno, trimestre, onElegir, asistenci
             )}
             {nota.puesta && suyo.motivo && (
               <p className="text-slate-600 text-sm italic border-l-2 border-indigo-200 pl-3 mb-4">{suyo.motivo}</p>
+            )}
+            {comentarios.length > 0 && (
+              <div className="space-y-2 mb-4">
+                {comentarios.map((c) => (
+                  <p key={c.id} className="text-slate-600 text-sm leading-relaxed border-l-2 border-indigo-200 pl-3 whitespace-pre-wrap">
+                    {c.texto}
+                  </p>
+                ))}
+              </div>
             )}
             <div className="flex gap-2 print:hidden">
               <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-full text-[9px] font-black border border-indigo-100 uppercase">

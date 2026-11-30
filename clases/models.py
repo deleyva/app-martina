@@ -330,6 +330,17 @@ class Enrollment(models.Model):
         null=True, blank=True, verbose_name="Tarjeta de respuesta"
     )
 
+    # La unidad de la que viene en un grupo mixto (fase 125): en «3-FH», «F» o
+    # «H». Vacío = el grupo no se parte, o todavía no se ha dicho. Es de la
+    # matrícula y no del alumno porque solo tiene sentido dentro de ese grupo.
+    subgrupo = models.CharField(
+        max_length=4,
+        blank=True,
+        default="",
+        verbose_name="Subgrupo",
+        help_text="La letra de su unidad en un grupo mixto (en 3-FH, F o H)",
+    )
+
     class Meta:
         ordering = ["-enrolled_at"]
         unique_together = ["user", "group"]

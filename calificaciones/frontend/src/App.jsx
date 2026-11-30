@@ -5,9 +5,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, ArrowLeft, Award, BookOpen, CheckCircle, ClipboardList, Clock, FileText,
-  HelpCircle, History, Layers, Music, Save,
+  HelpCircle, History, Layers, Music, Save, Users,
 } from 'lucide-react';
 import { api, config, rutaGrupo, SesionCaducada } from './api.js';
+import { alumnosVisibles, guardarOrden, leerOrden } from './alumnos.js';
 import { crearCola } from './cola.js';
 import { TERMS, TERM_FONDO, TERM_LABELS } from './estilos.js';
 import Registro from './Registro.jsx';
@@ -17,9 +18,14 @@ import Info from './Info.jsx';
 import Informes from './Informes.jsx';
 import Asistencia from './Asistencia.jsx';
 import Final from './Final.jsx';
+import Subgrupos from './Subgrupos.jsx';
 
 // Cómo se distingue en la cola una calificación puesta a mano de una celda.
 const MANUAL = 'manual:';
+// Y un comentario de evaluación (fase 125): `comentario:nuevo:<n>`,
+// `comentario:informe:<id>` o `comentario:borrar:<id>`.
+const COMENTARIO = 'comentario:';
+const esDe = (prefijo) => ([clave]) => String(clave).startsWith(prefijo);
 
 const PESTANAS = [
   { id: 'registro', label: 'REGISTRO', icon: FileText },
@@ -49,6 +55,13 @@ export default function App() {
   const [cambios, setCambios] = useState([]);
   const [asistencia, setAsistencia] = useState(null);
   const [guardandoAsistencia, setGuardandoAsistencia] = useState(false);
+  // Fase 125: el orden de la lista (se recuerda en este navegador) y el
+  // subgrupo que se mira (`''` = todos; no se recuerda, para no esconder a
+  // nadie al volver otro día).
+  const [orden, setOrden] = useState(leerOrden);
+  const [subgrupo, setSubgrupo] = useState('');
+  const [editandoSubgrupos, setEditandoSubgrupos] = useState(false);
+  const nuevos = useRef(0);
 
   const atender = useCallback((e) => {
     if (e instanceof SesionCaducada) setCaducada(true);
@@ -81,12 +94,23 @@ export default function App() {
       // puesta a mano: si fueran por caminos distintos, el bloque de cifras de
       // una respuesta podría pisar al de otra más nueva.
       enviar: async (alumno, lote) => {
-        const notas = lote.filter(([clave]) => !String(clave).startsWith(MANUAL));
-        const manuales = lote.filter(([clave]) => String(clave).startsWith(MANUAL));
+        const notas = lote.filter((celda) => !esDe(MANUAL)(celda) && !esDe(COMENTARIO)(celda));
+        const manuales = lote.filter(esDe(MANUAL));
+        const comentarios = lote.filter(esDe(COMENTARIO));
         let respuesta = null;
         if (notas.length) respuesta = await api.guardarNotas(alumno, notas);
         for (const [clave, calificacion] of manuales) {
           respuesta = await api.guardarManual(alumno, clave.slice(MANUAL.length), calificacion);
+        }
+        for (const [clave, valor] of comentarios) {
+          const [, que, id] = clave.split(':');
+          if (que === 'nuevo') {
+            respuesta = await api.crearComentario(alumno, valor.trimestre, valor.texto, valor.en_informe);
+          } else if (que === 'informe') {
+            respuesta = await api.comentarioEnInforme(id, valor);
+          } else if (que === 'borrar') {
+            respuesta = await api.borrarComentario(id);
+          }
         }
         return respuesta;
       },
@@ -97,6 +121,9 @@ export default function App() {
       },
       alFallar: (alumno, celdas, e) => {
         if (e instanceof SesionCaducada) { setCaducada(true); return; }
+        // Un comentario se pinta antes de que conteste el servidor. Si dice
+        // que no (un 4xx no se reintenta), se vuelve a lo que hay guardado.
+        if (e.status && e.status < 500 && celdas.some(esDe(COMENTARIO))) cargar();
         setError(e.status ? e.message : 'No se ha podido guardar. Lo escrito sigue aqui y se enviara con el siguiente cambio.');
       },
       alCambiar: setEstadoGuardado,
@@ -123,6 +150,54 @@ export default function App() {
     });
     cola.poner(alumno, `${MANUAL}${ambito}`, calificacion, { yaMismo: true });
   }, [cola]);
+
+  // ── Comentarios de evaluación (fase 125) ──
+  // Por la misma cola que las notas del alumno: si fueran por otro camino, el
+  // bloque de una nota guardada antes podría llegar después y borrar de la
+  // pantalla el comentario recién escrito. Se pintan ya; el servidor confirma.
+  const cambiarComentarios = useCallback((alumno, trimestre, cambiar) => {
+    setDatos((previo) => previo && {
+      ...previo,
+      alumnos: previo.alumnos.map((a) => (a.id !== alumno ? a : {
+        ...a,
+        trimestres: {
+          ...a.trimestres,
+          [trimestre]: { ...a.trimestres[trimestre], comentarios: cambiar(a.trimestres[trimestre].comentarios || []) },
+        },
+      })),
+    });
+  }, []);
+
+  const comentar = useMemo(() => ({
+    crear: (alumno, trimestre, texto, enInforme) => {
+      nuevos.current += 1;
+      const n = nuevos.current;
+      cambiarComentarios(alumno, trimestre, (lista) => [
+        ...lista,
+        { id: `nuevo-${n}`, texto, en_informe: enInforme, fecha: new Date().toISOString(), autor: '', pendiente: true },
+      ]);
+      cola.poner(alumno, `${COMENTARIO}nuevo:${n}`, { trimestre, texto, en_informe: enInforme }, { yaMismo: true });
+    },
+    enInforme: (alumno, trimestre, id, valor) => {
+      cambiarComentarios(alumno, trimestre, (lista) => lista.map((c) => (c.id === id ? { ...c, en_informe: valor } : c)));
+      cola.poner(alumno, `${COMENTARIO}informe:${id}`, valor, { yaMismo: true });
+    },
+    borrar: (alumno, trimestre, id) => {
+      cambiarComentarios(alumno, trimestre, (lista) => lista.filter((c) => c.id !== id));
+      cola.poner(alumno, `${COMENTARIO}borrar:${id}`, true, { yaMismo: true });
+    },
+  }), [cola, cambiarComentarios]);
+
+  // ── Orden y subgrupos (fase 125) ──
+  const cambiarOrden = useCallback((nuevo) => {
+    setOrden(nuevo);
+    guardarOrden(nuevo);
+  }, []);
+  const cerrarSubgrupos = useCallback(() => setEditandoSubgrupos(false), []);
+  const subgruposGuardados = useCallback(() => {
+    setEditandoSubgrupos(false);
+    cargar();
+  }, [cargar]);
 
   // ── Evidencias ──
   const conSubida = useCallback(async (promesa) => {
@@ -248,8 +323,18 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', alVolver);
   }, [cargar, cola]);
 
+  // Lo que ven todas las pestañas: la lista ya ordenada y, si se ha elegido
+  // un subgrupo que alguien tiene, solo ese subgrupo.
+  const enUso = datos?.grupo.subgrupos?.en_uso || [];
+  const posibles = datos?.grupo.subgrupos?.posibles || [];
+  const subgrupoActivo = enUso.includes(subgrupo) ? subgrupo : '';
+  const vista = useMemo(
+    () => datos && { ...datos, alumnos: alumnosVisibles(datos.alumnos, { orden, subgrupo: subgrupoActivo }) },
+    [datos, orden, subgrupoActivo],
+  );
+
   const bloque = datos?.trimestres[trimestre];
-  const alumnos = datos?.alumnos || [];
+  const alumnos = vista?.alumnos || [];
   const alumno = useMemo(
     () => alumnos.find((a) => a.id === alumnoElegido) || alumnos[0],
     [alumnos, alumnoElegido],
@@ -324,7 +409,7 @@ export default function App() {
         {/* ── CONTROLS BAR ── */}
         {pestana !== 'historial' && pestana !== 'info' && (
           <div className="mb-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 print:hidden">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Group selector */}
               <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm">
                 <Layers size={14} className="text-slate-400" />
@@ -357,6 +442,48 @@ export default function App() {
                   );
                 })}
               </div>
+
+              {/* Orden de la lista (fase 125) */}
+              <div className="flex bg-white p-0.5 rounded-xl border border-slate-200 shadow-sm">
+                {[['nombre', 'Nombre'], ['apellidos', 'Apellidos']].map(([clave, texto]) => (
+                  <button
+                    key={clave}
+                    onClick={() => cambiarOrden(clave)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-all ${
+                      orden === clave ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'
+                    }`}
+                    title={`Ordenar por ${texto.toLowerCase()}`}
+                  >
+                    {texto}
+                  </button>
+                ))}
+              </div>
+
+              {/* Subgrupos de un grupo mixto: 3-FH por F o por H (fase 125) */}
+              {(enUso.length > 0 || posibles.length > 1) && (
+                <div className="flex items-center bg-white p-0.5 rounded-xl border border-slate-200 shadow-sm">
+                  {enUso.length > 0 && ['', ...enUso].map((letra) => (
+                    <button
+                      key={letra || 'todos'}
+                      onClick={() => setSubgrupo(letra)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-all ${
+                        subgrupoActivo === letra ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'
+                      }`}
+                      title={letra ? `Solo los de la ${letra}` : 'Todo el grupo'}
+                    >
+                      {letra || 'Todos'}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setEditandoSubgrupos(true)}
+                    className="px-2 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide text-slate-400 hover:text-indigo-600 flex items-center gap-1"
+                    title="Decir de qué subgrupo es cada uno"
+                  >
+                    <Users size={12} />
+                    {enUso.length === 0 && 'Subgrupos'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* View mode toggle */}
@@ -385,9 +512,11 @@ export default function App() {
 
         {pestana === 'registro' && (bloque.plan ? (
           <Registro
-            datos={datos}
+            datos={vista}
             trimestre={trimestre}
             modo={modo}
+            orden={orden}
+            comentar={comentar}
             onNota={guardarNota}
             onSalirDeCelda={(id) => cola.vaciar(id)}
             onManual={guardarManual}
@@ -404,8 +533,9 @@ export default function App() {
 
         {pestana === 'informes' && alumno && (
           <Informes
-            datos={datos}
+            datos={vista}
             alumno={alumno}
+            orden={orden}
             trimestre={trimestre}
             onElegir={setAlumnoElegido}
             asistencia={asistencia}
@@ -414,7 +544,9 @@ export default function App() {
 
         {pestana === 'asistencia' && (
           <Asistencia
-            datos={datos}
+            datos={vista}
+            orden={orden}
+            comentar={comentar}
             asistencia={asistencia}
             trimestre={trimestre}
             guardando={guardandoAsistencia}
@@ -428,11 +560,21 @@ export default function App() {
         )}
 
         {pestana === 'final' && (
-          <Final datos={datos} modo={modo} trimestre={trimestre} onManual={guardarManual} />
+          <Final datos={vista} orden={orden} modo={modo} trimestre={trimestre} onManual={guardarManual} />
         )}
 
         {pestana === 'info' && <Info datos={datos} />}
       </main>
+
+      {editandoSubgrupos && (
+        <Subgrupos
+          datos={datos}
+          orden={orden}
+          onCerrar={cerrarSubgrupos}
+          onGuardado={subgruposGuardados}
+          onError={atender}
+        />
+      )}
 
       <footer className="max-w-[1400px] mx-auto px-4 py-8 text-center print:hidden">
         <p className="text-slate-300 text-[10px] font-black uppercase tracking-[0.3em]">

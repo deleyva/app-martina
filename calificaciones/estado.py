@@ -18,10 +18,21 @@ from __future__ import annotations
 from decimal import Decimal
 from pathlib import Path
 
-from clases.models import Group
+from django.utils import timezone
 
-from . import calculo, plantillas
-from .models import CambioNota, Evidencia, FotoAlumno, Nota, NotaManual, Plan, alumnos_del_grupo
+from clases.models import Enrollment, Group
+
+from . import calculo, plantillas, subgrupos
+from .models import (
+    CambioNota,
+    ComentarioEvaluacion,
+    Evidencia,
+    FotoAlumno,
+    Nota,
+    NotaManual,
+    Plan,
+    alumnos_del_grupo,
+)
 
 TRIMESTRES = (1, 2, 3)
 
@@ -178,6 +189,12 @@ def _bloques(group, alumnos, planes: dict[int, Plan]) -> dict[int, dict]:
         (m.alumno_id, m.ambito): m for m in NotaManual.objects.filter(group=group, alumno_id__in=ids)
     }
     fotos = {f.alumno_id: f.url(group.pk) for f in FotoAlumno.objects.filter(alumno_id__in=ids)}
+    subgrupo_de = dict(
+        Enrollment.objects.filter(group=group, user_id__in=ids, is_active=True).values_list("user_id", "subgrupo")
+    )
+    comentarios: dict[tuple[int, int], list[dict]] = {}
+    for c in ComentarioEvaluacion.objects.filter(group=group, alumno_id__in=ids).select_related("autor"):
+        comentarios.setdefault((c.alumno_id, c.trimestre), []).append(comentario_json(c))
     por_trimestre = {}
     pesos_trimestre = None
     for trimestre, plan in planes.items():
@@ -211,6 +228,7 @@ def _bloques(group, alumnos, planes: dict[int, Plan]) -> dict[int, dict]:
                     "con_datos": False,
                     "manual": manual.calificacion if manual else "",
                     "motivo": manual.motivo if manual else "",
+                    "comentarios": comentarios.get((alumno.pk, trimestre), []),
                 }
                 continue
             resultados, pruebas, instrumentos, notas = por_trimestre[trimestre]
@@ -241,6 +259,7 @@ def _bloques(group, alumnos, planes: dict[int, Plan]) -> dict[int, dict]:
                 "con_datos": r.con_datos,
                 "manual": manual.calificacion if manual else "",
                 "motivo": manual.motivo if manual else "",
+                "comentarios": comentarios.get((alumno.pk, trimestre), []),
             }
             # Una evaluación que nadie ha tocado no entra en la nota de curso.
             legal[trimestre] = r.trimestre if r.con_datos else None
@@ -253,6 +272,11 @@ def _bloques(group, alumnos, planes: dict[int, Plan]) -> dict[int, dict]:
         salida[alumno.pk] = {
             "id": alumno.pk,
             "nombre": alumno.name or alumno.email,
+            # Para ordenar por apellidos (fase 125). Vacíos si no están: la
+            # pantalla cae a `nombre`.
+            "nombre_pila": alumno.first_name.strip(),
+            "apellidos": alumno.last_name.strip(),
+            "subgrupo": subgrupo_de.get(alumno.pk, ""),
             "foto": fotos.get(alumno.pk, ""),
             "trimestres": trimestres,
             "curso": {
@@ -269,6 +293,21 @@ def _bloques(group, alumnos, planes: dict[int, Plan]) -> dict[int, dict]:
 def bloque_alumno(group, alumno) -> dict:
     """El trozo de `estado()` de un alumno. Es lo que devuelve cada escritura."""
     return _bloques(group, [alumno], _planes(group))[alumno.pk]
+
+
+# ----- los comentarios de evaluación (fase 125) ---------------------------------------
+
+
+def comentario_json(comentario: ComentarioEvaluacion) -> dict:
+    return {
+        "id": comentario.pk,
+        "texto": comentario.texto,
+        "en_informe": comentario.en_informe,
+        # En hora de Madrid: la pantalla corta la fecha tal cual, y uno escrito
+        # a las 00:30 no puede salir con el día anterior.
+        "fecha": timezone.localtime(comentario.created_at).isoformat(),
+        "autor": (comentario.autor.name or comentario.autor.email) if comentario.autor else "",
+    }
 
 
 # ----- las evidencias ---------------------------------------------------------------
@@ -346,6 +385,9 @@ def estado(group, user) -> dict:
             "materia": group.subject.name,
             "curso": group.academic_year,
             "marco": str(marco) if marco else "",
+            # Las letras de un grupo mixto: las que se pueden poner y las que
+            # alguien tiene puestas, que son las del filtro (fase 125).
+            "subgrupos": {"posibles": subgrupos.posibles(group), "en_uso": subgrupos.en_uso(group)},
         },
         "grupos": [
             {"id": g.pk, "nombre": g.name}

@@ -16,8 +16,9 @@ import {
   QUALITATIVE_OPTIONS, QUALITATIVE_STYLES, TERMS, TERM_LABELS, estiloCualitativa, estiloDeNota, notaDe, numero,
 } from './estilos.js';
 import { finalConPesos, mismosPesos, normalizarPesos } from './queSiPasa.js';
+import { nombreDe } from './alumnos.js';
 
-export default function Final({ datos, modo, trimestre, onManual }) {
+export default function Final({ datos, modo, orden, trimestre, onManual }) {
   const oficiales = useMemo(() => ({
     1: numero(datos.pesos_trimestre[1]) ?? 1,
     2: numero(datos.pesos_trimestre[2]) ?? 1,
@@ -156,8 +157,10 @@ export default function Final({ datos, modo, trimestre, onManual }) {
                       <div className="flex items-center gap-2.5">
                         <Foto alumno={s} />
                         <div>
-                          <span className="font-bold text-slate-700">{s.nombre}</span>
-                          <div className="text-[9px] text-slate-400 font-bold uppercase">{datos.grupo.nombre}</div>
+                          <span className="font-bold text-slate-700">{nombreDe(s, orden)}</span>
+                          <div className="text-[9px] text-slate-400 font-bold uppercase">
+                            {datos.grupo.nombre}{s.subgrupo && ` · ${s.subgrupo}`}
+                          </div>
                         </div>
                       </div>
                     </td>

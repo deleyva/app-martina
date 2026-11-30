@@ -6,7 +6,9 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, EyeOff, Info, Plus, TrendingUp } from 'lucide-react';
 import { api } from './api.js';
 import Celda from './Celda.jsx';
+import ComentariosEvaluacion from './ComentariosEvaluacion.jsx';
 import BotonEvidencia from './evidencias/BotonEvidencia.jsx';
+import { nombreDe } from './alumnos.js';
 import Detalle from './Detalle.jsx';
 import {
   QUALITATIVE_OPTIONS, QUALITATIVE_STYLES, TERM_LARGOS, estiloCualitativa, notaDe, numero,
@@ -41,7 +43,7 @@ export function useTactil() {
 }
 
 export default function Registro({
-  datos, trimestre, modo, onNota, onSalirDeCelda, onManual,
+  datos, trimestre, modo, orden, comentar, onNota, onSalirDeCelda, onManual,
   onSubir, onBorrar, onComentar, evidenciasDe, onRecargar, onError,
 }) {
   const bloque = datos.trimestres[trimestre];
@@ -104,8 +106,10 @@ export default function Registro({
                       <div className="flex items-center gap-2.5">
                         <Foto alumno={alumno} />
                         <div>
-                          <div className="font-bold text-slate-700 text-[11px]">{alumno.nombre}</div>
-                          <div className="text-[9px] text-slate-400 font-bold uppercase">{datos.grupo.nombre}</div>
+                          <div className="font-bold text-slate-700 text-[11px]">{nombreDe(alumno, orden)}</div>
+                          <div className="text-[9px] text-slate-400 font-bold uppercase">
+                            {datos.grupo.nombre}{alumno.subgrupo && ` · ${alumno.subgrupo}`}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -142,15 +146,26 @@ export default function Registro({
                       </span>
                     </td>
                     <td className="px-2 py-3 text-center border-l border-slate-200">
-                      <select
-                        className={`w-14 text-[10px] font-bold border rounded px-1 py-0.5 outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer ${suyo.manual ? QUALITATIVE_STYLES[suyo.manual] : 'text-slate-300 bg-slate-50 border-slate-200'}`}
-                        value={suyo.manual}
-                        onChange={(e) => onManual(alumno.id, trimestre, e.target.value)}
-                      >
-                        {QUALITATIVE_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>{opt || '—'}</option>
-                        ))}
-                      </select>
+                      <div className="flex items-center justify-center gap-1">
+                        <select
+                          className={`w-14 text-[10px] font-bold border rounded px-1 py-0.5 outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer ${suyo.manual ? QUALITATIVE_STYLES[suyo.manual] : 'text-slate-300 bg-slate-50 border-slate-200'}`}
+                          value={suyo.manual}
+                          onChange={(e) => onManual(alumno.id, trimestre, e.target.value)}
+                        >
+                          {QUALITATIVE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>{opt || '—'}</option>
+                          ))}
+                        </select>
+                        {/* Los comentarios de la evaluación (fase 125) */}
+                        <ComentariosEvaluacion
+                          alumno={alumno}
+                          etiqueta={TERM_LARGOS[trimestre]}
+                          comentarios={suyo.comentarios || []}
+                          onCrear={(texto, enInforme) => comentar.crear(alumno.id, trimestre, texto, enInforme)}
+                          onInforme={(id, valor) => comentar.enInforme(alumno.id, trimestre, id, valor)}
+                          onBorrar={(id) => comentar.borrar(alumno.id, trimestre, id)}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );

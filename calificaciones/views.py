@@ -27,9 +27,10 @@ from django.views.decorators.http import require_http_methods, require_POST
 from clases.models import Group
 from martina_bescos_app.users.permisos import es_profesor, grupo_del_profesor
 
-from . import asistencia, calculo, estado, ficheros, plantillas
+from . import asistencia, calculo, estado, ficheros, plantillas, subgrupos
 from .models import (
     CambioNota,
+    ComentarioEvaluacion,
     Evidencia,
     FotoAlumno,
     Instrumento,
@@ -271,6 +272,99 @@ def nota_manual_guardar(request, group_id):
         },
     )
     return JsonResponse({"calificacion": calificacion, "alumno": estado.bloque_alumno(group, alumno)})
+
+
+# =============================================================================
+# COMENTARIOS DE EVALUACIÓN Y SUBGRUPOS (fase 125)
+# =============================================================================
+
+
+def _si(texto) -> bool:
+    return str(texto).lower() in ("1", "true", "on", "si", "sí")
+
+
+@login_required
+@user_passes_test(es_profesor)
+@require_POST
+def comentario_crear(request, group_id):
+    """Un comentario de un alumno en una evaluación. Nace fuera del informe salvo que se pida."""
+    group = grupo_del_profesor(request.user, group_id)
+    alumno = _alumno_del_grupo(group, request.POST.get("alumno"))
+    try:
+        trimestre = int(request.POST.get("trimestre", ""))
+    except ValueError:
+        trimestre = 0
+    if trimestre not in (1, 2, 3):
+        return JsonResponse({"error": "Evaluación desconocida"}, status=400)
+    texto = (request.POST.get("texto") or "").strip()
+    if not texto:
+        return JsonResponse({"error": "Falta el texto"}, status=400)
+    comentario = ComentarioEvaluacion.objects.create(
+        group=group,
+        alumno=alumno,
+        trimestre=trimestre,
+        texto=texto,
+        en_informe=_si(request.POST.get("en_informe", "")),
+        autor=request.user,
+    )
+    return JsonResponse(
+        {"comentario": estado.comentario_json(comentario), "alumno": estado.bloque_alumno(group, alumno)}
+    )
+
+
+@login_required
+@user_passes_test(es_profesor)
+@require_POST
+def comentario_editar(request, group_id, pk):
+    """Marcarlo o desmarcarlo para el informe (`en_informe`), o borrarlo (`borrar`)."""
+    group = grupo_del_profesor(request.user, group_id)
+    comentario = ComentarioEvaluacion.objects.filter(pk=pk, group=group).select_related("alumno").first()
+    if comentario is None:
+        raise Http404("Ese comentario no es de este grupo.")
+    alumno = comentario.alumno
+    if "borrar" in request.POST:
+        comentario.delete()
+    elif "en_informe" in request.POST:
+        comentario.en_informe = _si(request.POST["en_informe"])
+        comentario.save(update_fields=["en_informe", "updated_at"])
+    else:
+        return JsonResponse({"error": "Nada que cambiar"}, status=400)
+    return JsonResponse({"alumno": estado.bloque_alumno(group, alumno)})
+
+
+@login_required
+@user_passes_test(es_profesor)
+def subgrupos_json(request, group_id):
+    """GET: quién tiene qué letra y qué letra propone su foto. POST: guardarlas.
+
+    El POST lleva JSON: `{"asignaciones": {"<alumno>": "F" | ""}}`. La propuesta
+    por foto nunca se escribe desde aquí: la pantalla la enseña y el profesor
+    la guarda, o no.
+    """
+    group = grupo_del_profesor(request.user, group_id)
+    alumnos = list(alumnos_del_grupo(group))
+    if request.method == "POST":
+        try:
+            cuerpo = json.loads(request.body or b"{}")
+            asignaciones = {int(k): str(v or "").strip() for k, v in cuerpo.get("asignaciones", {}).items()}
+        except (ValueError, AttributeError):
+            return JsonResponse({"error": "Petición mal formada"}, status=400)
+        try:
+            cambiadas = subgrupos.guardar(group, asignaciones)
+        except ValueError as e:
+            return JsonResponse({"error": str(e)}, status=400)
+        return JsonResponse({"ok": True, "cambiadas": cambiadas})
+    if request.method != "GET":
+        return JsonResponse({"error": "Método no permitido"}, status=405)
+    propuesta = subgrupos.propuesta_por_foto(group, alumnos)
+    respuesta = JsonResponse(
+        {
+            "posibles": subgrupos.posibles(group),
+            "propuesta": {str(k): v for k, v in propuesta.items()},
+        }
+    )
+    respuesta["Cache-Control"] = "no-store"
+    return respuesta
 
 
 # =============================================================================

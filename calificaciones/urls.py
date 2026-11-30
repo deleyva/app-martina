@@ -17,6 +17,10 @@ urlpatterns = [
     path("grupo/<int:group_id>/evidencia/", views.evidencia_subir, name="evidencia_subir"),
     path("grupo/<int:group_id>/exportar/", views.exportar, name="exportar"),
     path("grupo/<int:group_id>/foto/<int:alumno_id>/", views.foto_alumno, name="foto_alumno"),
+    # Comentarios de cada evaluación y subgrupos de un grupo mixto (fase 125)
+    path("grupo/<int:group_id>/comentario/", views.comentario_crear, name="comentario_crear"),
+    path("grupo/<int:group_id>/comentario/<int:pk>/", views.comentario_editar, name="comentario_editar"),
+    path("grupo/<int:group_id>/subgrupos/", views.subgrupos_json, name="subgrupos"),
     # El plan: instrumentos, reparto y pruebas
     path("plan/<int:plan_id>/", views.plan, name="plan"),
     path("plan/<int:plan_id>/reparto/", views.reparto_guardar, name="reparto_guardar"),
