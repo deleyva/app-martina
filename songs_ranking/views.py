@@ -32,6 +32,61 @@ def proposal_counter_trigger(response, survey, user):
     return response
 
 
+def nombre_de(user):
+    """Cómo sale una persona en la lista (fase 128).
+
+    Su nombre si es completo. Muchas cuentas de Google traen en `name` una sola
+    palabra («igil») y el nombre de verdad en nombre y apellidos: entonces van
+    esos. Si no hay nada mejor, la palabra suelta, y si tampoco, el correo.
+    """
+    nombre = (user.name or "").strip()
+    completo = f"{user.first_name} {user.last_name}".strip()
+    if " " in nombre:
+        return nombre
+    return completo or nombre or user.email
+
+
+def canciones_de_la_encuesta(survey, con_votos):
+    """Las canciones propuestas, con quién propuso cada una y quién la ha votado (fase 128).
+
+    Con `con_votos` van ordenadas por votos, de más a menos, y cada fila lleva su
+    puesto (los empates lo comparten). Sin votos, en el orden en que llegaron.
+    Una canción que proponen dos personas es una sola fila con los dos nombres.
+    """
+    canciones = {}
+    propuestas = (
+        SongProposal.objects.filter(survey=survey)
+        .select_related('song', 'participant')
+        .order_by('created_at', 'pk')
+    )
+    for propuesta in propuestas:
+        fila = canciones.setdefault(
+            propuesta.song_id, {'song': propuesta.song, 'proponen': [], 'votan': []}
+        )
+        fila['proponen'].append(nombre_de(propuesta.participant))
+
+    filas = list(canciones.values())
+    if not con_votos:
+        return filas
+
+    # Solo los votos de canciones que siguen propuestas, como en los resultados.
+    votos = (
+        Vote.objects.filter(survey=survey, song_id__in=list(canciones))
+        .select_related('voter')
+        .order_by('created_at', 'pk')
+    )
+    for voto in votos:
+        canciones[voto.song_id]['votan'].append(nombre_de(voto.voter))
+
+    filas.sort(key=lambda fila: (-len(fila['votan']), fila['song'].name.lower()))
+    puesto, anterior = 0, None
+    for posicion, fila in enumerate(filas, start=1):
+        if len(fila['votan']) != anterior:
+            puesto, anterior = posicion, len(fila['votan'])
+        fila['puesto'] = puesto
+    return filas
+
+
 def survey_or_404(request, pk):
     """La encuesta, o 404 si está oculta y quien la pide no la administra."""
     survey = get_object_or_404(Survey, pk=pk)
@@ -114,7 +169,18 @@ class SurveyDetailView(VisibleSurveyMixin, DetailView):
             'user_votes': user_votes,
             'unique_participants_count': unique_participants_count,
         })
-        
+
+        # Lo propuesto, quién lo propuso y quién vota: solo para quien gestiona la
+        # encuesta, para que el alumnado no vea quién ha votado qué (fase 128).
+        if survey.can_be_managed_by(self.request.user):
+            con_votos = survey.current_phase in ('voting', 'completed')
+            context['canciones'] = canciones_de_la_encuesta(survey, con_votos)
+            context['con_votos'] = con_votos
+            context['personas_que_votan'] = (
+                Vote.objects.filter(survey=survey).values('voter').distinct().count()
+                if con_votos else 0
+            )
+
         return context
 
 class CreateSurveyView(LoginRequiredMixin, CreateView):

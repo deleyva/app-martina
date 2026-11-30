@@ -7651,7 +7651,7 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 ### Log
 
 
-## Fase 128 — Canciones: ver lo propuesto, quién lo propuso y, en votación, el ranking con quién vota (2026-11-30) · EN CURSO
+## Fase 128 — Canciones: ver lo propuesto, quién lo propuso y, en votación, el ranking con quién vota (2026-11-30) · CONSTRUIDA Y COMPROBADA EN LOCAL; COMMIT LOCAL SIN PUSH, PENDIENTE DEL «DESPLIEGA»
 
 **Goal (literal de Jesús, 2026-11-30):** «en https://apps.iesmartinabescos.es/songs/6/ Querría poder ver las canciones que se han propuesto hasta ahora, quién las ha propuesto y si ya hemos pasado la fase de votación, las canciones ordenadas por mayor número de votos y quién las está votando».
 
@@ -7663,11 +7663,11 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 
 ### Claims
 
-- [ ] **C930** — Quien gestiona la encuesta ve en `/songs/<id>/` todas las canciones propuestas, cada una con título, artista y quién la propuso (nombre; si no hay, nombre y apellidos; si no, el correo). Una canción que han propuesto dos personas sale una vez con los dos nombres. *Falsador: pytest.*
-- [ ] **C931** — En votación y terminada, la lista va ordenada por votos de más a menos (empate: por título), con el puesto, el número de votos y quién ha votado cada canción; los empates comparten puesto. En propuestas (y sin empezar) no se enseñan votos y el orden es el de llegada. *Falsador: pytest con votos y empates.*
-- [ ] **C932** — Nadie más ve nombres: ni un alumno, ni otro profesor que no la creó, ni alguien sin sesión. Su página es la de antes. *Falsador: pytest que busca los nombres en el HTML.*
-- [ ] **C933** — El número de consultas no crece con el número de canciones (sin N+1). *Falsador: pytest que cuenta consultas con 2 y con 8 canciones.*
-- [ ] **C934** — Entrega: pytest de `songs_ranking` en verde y, en Chrome local, la página de una encuesta terminada (ranking con votantes) y la de una en propuestas, con capturas vistas. *Falsador: pytest y capturas.*
+- [x] **C930** — Quien gestiona la encuesta ve en `/songs/<id>/` todas las canciones propuestas, cada una con título, artista y quién la propuso. El nombre que sale es `name` si es completo (lleva espacio); si es una sola palabra, nombre y apellidos cuando los hay; si no, la palabra; y si no hay nada, el correo. Una canción que han propuesto dos personas sale una vez con los dos nombres. *Falsador: pytest.* **Evidencia:** `test_quien_gestiona_ve_lo_propuesto_y_quien_lo_propuso` (creador y superusuario) y `test_nombre_de_una_persona` (5 casos) en verde; en Chrome local, encuesta 5: 29 filas, 14 personas distintas y ninguna de una sola palabra.
+- [x] **C931** — En votación y terminada, la lista va ordenada por votos de más a menos (empate: por título), con el puesto, el número de votos y quién ha votado cada canción; los empates comparten puesto. En propuestas (y sin empezar) no se enseñan votos y el orden es el de llegada. *Falsador: pytest con votos y empates.* **Evidencia:** `test_en_votacion_el_ranking_va_por_votos_con_quien_vota` (votación y terminada) da los puestos 1, 2, 2, 4; en Chrome local, encuesta 5: puestos `1/5 2/4 2/4 4/3…15/0` y la suma de votos de las filas es 36, los 36 de la encuesta.
+- [x] **C932** — Nadie más ve nombres: ni un alumno, ni otro profesor que no la creó, ni alguien sin sesión. Su página es la de antes. *Falsador: pytest que busca los nombres en el HTML.* **Evidencia:** `test_nadie_mas_ve_quien_propone_ni_quien_vota` en las cuatro fases, con alumna, otro profesor y sin sesión: ni los nombres ni el bloque en el HTML, ni `canciones` en el contexto.
+- [x] **C933** — El número de consultas no crece con el número de canciones (sin N+1). *Falsador: pytest que cuenta consultas con 2 y con 8 canciones.* **Evidencia:** `test_las_consultas_no_crecen_con_las_canciones` en verde, y en rojo al quitar a propósito el `select_related('voter')` (la sonda salta).
+- [x] **C934** — Entrega: pytest de `songs_ranking` en verde y, en Chrome local, la página de una encuesta terminada (ranking con votantes) y la de una en propuestas, con capturas vistas. *Falsador: pytest y capturas.* **Evidencia:** `pytest songs_ranking/tests.py` → 46 passed; capturas vistas en Chrome local de la encuesta 5 («Ranking de votos», puestos, insignias de votos, «Propuesta por» y «Votada por») y de una encuesta de prueba en propuestas («Canciones propuestas», sin votos, con los botones de siempre encima).
 
 ### Anti-claims
 
@@ -7685,6 +7685,13 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 
 - 2026-11-30 · La vista ya calculaba propuestas y votos para esta página, pero la plantilla no los usaba desde que se quitaron los botones de votar de aquí. No reaprovecho ese contexto: añado uno nuevo solo para quien gestiona, así no cambia nada de lo que ven los demás.
 - 2026-11-30 · La base local no tiene la encuesta 6; compruebo con la 5 («Canciones tercer trimestre», terminada, 29 propuestas y 36 votos) y con una encuesta de prueba en propuestas creada solo en local.
+- 2026-11-30 · **Conjeturado → refutado → aprendido (C930).** Conjeturé que `name` era el mejor nombre. En Chrome, 5 de las 14 personas de la encuesta 5 salían con una sola palabra («igil»), y las 5 tienen nombre y apellidos completos aparte. **Criterio ahora:** `name` solo si lleva espacio; si no, nombre y apellidos.
+- 2026-11-30 · **Conjeturado → refutado → aprendido (C933).** La primera medida de consultas salió más alta con 2 canciones que con 8. No era un N+1: la primera petición del proceso guarda en caché el sitio y los content types. El test calienta con una petición antes de medir.
+- 2026-11-30 · **Sin segunda mirada de fuera (Forge/Grok).** El cambio es de lectura y la puerta es `can_be_managed_by`, la misma que ya decide quién cambia de fase; la cubren el test de los que no gestionan en las cuatro fases y la mutación del contador de consultas.
+- 2026-11-30 · **Datos de prueba en local, borrados:** la encuesta 9 «Prueba fase 128 (local)» y la sesión que creé para el creador (la cookie se puso y se quitó en Chrome). El CSS local se recompiló con `bunx @tailwindcss/cli`; en producción lo compila la imagen.
+- 2026-11-30 · **Commit local, sin push.** Sin migraciones. La sección de esta fase entró primero, aún sin cerrar, en `d1ca214` de la otra sesión (fase 127), que también está sin empujar.
+
+### Log de la fase 127 (lo escribió otra sesión al final del fichero y cayó aquí; es de la fase 127, no de la 128)
 
 - **2026-11-30 — Construida.** `LetraConAcordes` gana `resumen` y `resumen_huella` (`guardar_resumen`, `resumen_desfasado`); ruta `clases:resumen_de_letra_guardar` con `es_profesor`, como la del tamaño. `resumen_acordes.js`: `leerVariante`, `escribirVariante` y `resumenEscrito`; `resumenHtml` pinta la variante si la hay. `chordpro.js`: `abrirEditorResumen`, con el mismo aspecto que el editor de la letra (texto a la izquierda y vista previa a la derecha en la vista y el tono que se ven), y `resumenComoTexto`. En el visor, el ✎ Editar del panel, «escrito a mano» y el aviso de letra cambiada salen solo para el profesorado; `tono_de_clase` se lee ahora antes del visor.
 - **Decisión: guardar el calculado tal cual no crea variante.** Así la canción sigue recibiendo las mejoras del cálculo, y el profesor no tiene que acordarse de borrarla.

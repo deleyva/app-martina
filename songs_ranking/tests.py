@@ -1,4 +1,5 @@
-"""Quitar propuestas y votos, y ocultar encuestas (fase 121)."""
+"""Quitar propuestas y votos, y ocultar encuestas (fase 121); ver lo propuesto y
+quién vota en la página de la encuesta (fase 128)."""
 
 import json
 from datetime import timedelta
@@ -6,6 +7,8 @@ from importlib import import_module
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -400,3 +403,131 @@ def test_todos_los_reproductores_de_spotify_redondean_como_spotify():
     for nombre, etiqueta in iframes:
         assert 'style="border-radius:12px"' in etiqueta, nombre
         assert "rounded-" not in etiqueta, nombre
+
+
+# --- Lo propuesto, quién lo propuso y quién vota (fase 128) -----------------
+
+
+def detalle(client, survey):
+    return client.get(reverse("songs_ranking:survey_detail", args=[survey.pk]))
+
+
+@pytest.mark.parametrize("gestor", ["creador", "superusuario"])
+def test_quien_gestiona_ve_lo_propuesto_y_quien_lo_propuso(client, profe, gestor):
+    survey = encuesta(profe, "proposal")
+    ana = UserFactory(name="Ana Pérez")
+    luis = UserFactory(name="", first_name="Luis", last_name="Gil")
+    sin_nombre = UserFactory(name="", first_name="", last_name="", email="sinnombre@example.com")
+    compartida = cancion(1)
+    SongProposal.objects.create(survey=survey, song=compartida, participant=ana)
+    SongProposal.objects.create(survey=survey, song=compartida, participant=luis)
+    segunda = cancion(2)
+    SongProposal.objects.create(survey=survey, song=segunda, participant=sin_nombre)
+    # Un voto que sobrevivió a «Volver a fase de propuestas»: en propuestas no se enseña.
+    Vote.objects.create(survey=survey, song=segunda, voter=ana)
+    client.force_login(profe if gestor == "creador" else UserFactory(is_superuser=True))
+
+    respuesta = detalle(client, survey)
+    filas = respuesta.context["canciones"]
+
+    # Una fila por canción, en el orden en que llegaron, con todos los que la propusieron.
+    assert [f["song"].name for f in filas] == ["Canción 1", "Canción 2"]
+    assert filas[0]["proponen"] == ["Ana Pérez", "Luis Gil"]
+    assert filas[1]["proponen"] == ["sinnombre@example.com"]
+    html = respuesta.content.decode()
+    assert "Canciones propuestas" in html
+    assert "Ana Pérez, Luis Gil" in html
+    assert "2 canciones · 3 personas han propuesto" in " ".join(html.split())
+    assert "Votada por" not in html
+
+
+@pytest.mark.parametrize("fase", ["voting", "completed"])
+def test_en_votacion_el_ranking_va_por_votos_con_quien_vota(client, profe, fase):
+    survey = encuesta(profe, fase)
+    proponente = UserFactory(name="Quien Propone")
+    votantes = [UserFactory(name=f"Votante {n}") for n in range(3)]
+    canciones = [cancion(n) for n in range(1, 5)]  # «Canción 1» … «Canción 4»
+    for song in canciones:
+        SongProposal.objects.create(survey=survey, song=song, participant=proponente)
+    for votante in votantes:  # la 3, tres votos
+        Vote.objects.create(survey=survey, song=canciones[2], voter=votante)
+    Vote.objects.create(survey=survey, song=canciones[3], voter=votantes[0])  # la 4, uno
+    Vote.objects.create(survey=survey, song=canciones[0], voter=votantes[1])  # la 1, uno
+    client.force_login(profe)
+
+    respuesta = detalle(client, survey)
+    filas = respuesta.context["canciones"]
+
+    # De más a menos votos; el empate, por título, y comparte puesto.
+    assert [(f["puesto"], f["song"].name, len(f["votan"])) for f in filas] == [
+        (1, "Canción 3", 3),
+        (2, "Canción 1", 1),
+        (2, "Canción 4", 1),
+        (4, "Canción 2", 0),
+    ]
+    assert filas[0]["votan"] == ["Votante 0", "Votante 1", "Votante 2"]
+    assert respuesta.context["personas_que_votan"] == 3
+    html = " ".join(respuesta.content.decode().split())
+    assert "Ranking de votos" in html
+    assert "Votante 0, Votante 1, Votante 2" in html
+    assert "nadie todavía" in html
+    assert "3 personas han votado" in html
+    assert "1 persona ha propuesto" in html
+
+
+@pytest.mark.parametrize("fase", FASES)
+def test_nadie_mas_ve_quien_propone_ni_quien_vota(client, profe, alumna, fase):
+    survey = encuesta(profe, fase)
+    song = cancion()
+    SongProposal.objects.create(survey=survey, song=song, participant=UserFactory(name="Ana Proponente"))
+    Vote.objects.create(survey=survey, song=song, voter=UserFactory(name="Beto Votante"))
+    otro_profe = UserFactory()  # profesor que no la creó: no la gestiona
+
+    for usuario in (None, alumna, otro_profe):
+        client.logout()
+        if usuario:
+            client.force_login(usuario)
+        respuesta = detalle(client, survey)
+
+        assert respuesta.status_code == 200
+        html = respuesta.content.decode()
+        assert "Ana Proponente" not in html
+        assert "Beto Votante" not in html
+        assert "canciones-de-la-encuesta" not in html
+        assert "canciones" not in respuesta.context
+
+
+def test_las_consultas_no_crecen_con_las_canciones(client, profe):
+    client.force_login(profe)
+    # La primera petición del proceso guarda en caché el sitio y los content
+    # types; sin calentar, la primera medida sale más alta sin que haya N+1.
+    detalle(client, encuesta(profe, "voting", title="Calentar"))
+    consultas = []
+    for total in (2, 8):
+        survey = encuesta(profe, "voting", title=f"Con {total}")
+        for n in range(total):
+            song = Song.objects.create(spotify_id=f"q{total}-{n}", name=f"C{n}", artist="A")
+            SongProposal.objects.create(survey=survey, song=song, participant=UserFactory())
+            Vote.objects.create(survey=survey, song=song, voter=UserFactory())
+        with CaptureQueriesContext(connection) as capturadas:
+            assert len(detalle(client, survey).context["canciones"]) == total
+        consultas.append(len(capturadas.captured_queries))
+
+    assert consultas[0] == consultas[1]
+
+
+@pytest.mark.parametrize(
+    ("name", "first_name", "last_name", "sale"),
+    [
+        ("Ana Pérez", "Ana", "Pérez García", "Ana Pérez"),  # nombre completo: manda
+        ("igil", "Irene", "Gil Soto", "Irene Gil Soto"),  # una palabra: mejor nombre y apellidos
+        ("igil", "", "", "igil"),  # sin nada mejor, la palabra
+        ("", "Luis", "Gil", "Luis Gil"),
+        ("", "", "", "correo@example.com"),
+    ],
+)
+def test_nombre_de_una_persona(name, first_name, last_name, sale):
+    from songs_ranking.views import nombre_de
+
+    usuario = UserFactory(name=name, first_name=first_name, last_name=last_name, email="correo@example.com")
+    assert nombre_de(usuario) == sale
