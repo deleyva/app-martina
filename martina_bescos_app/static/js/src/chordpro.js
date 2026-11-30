@@ -11,6 +11,7 @@
 import { ChordProParser, HtmlDivFormatter } from "chordsheetjs";
 import { leerDefiniciones, cargarBase, diagrama } from "./diagramas_acordes.js";
 import { pintarRitmos, parsearRitmo } from "./ritmos.js";
+import { leerSecciones, resumenHtml } from "./resumen_acordes.js";
 
 // Más de una octava arriba o abajo vuelve al mismo sitio: no aporta nada.
 const LIMITE = 11;
@@ -154,6 +155,38 @@ function acordes(cancion, semitonos) {
     if (!vistos.includes(nombre)) vistos.push(nombre);
   });
   return vistos;
+}
+
+// Un acorde llevado `pasos` semitonos, escrito con la grafía de la tonalidad
+// de destino: el mismo nombre que da la letra transpuesta (ChordSheetJS mueve
+// la nota y `reescribir` la vuelve a escribir con la tabla).
+function transponerNombre(nombre, pasos, alteracion) {
+  const tabla = GRAFIA[alteracion || "#"];
+  const nota = (raiz) => {
+    const altura = claseDeAltura(raiz);
+    return altura === null ? raiz : tabla[(altura + pasos + 120) % 12];
+  };
+  return nombre.replace(/^([A-G][#b♯♭]?)(.*?)(?:\/([A-G][#b♯♭]?))?$/, (_, raiz, resto, bajo) =>
+    nota(raiz) + resto + (bajo ? "/" + nota(bajo) : ""));
+}
+
+const NOTA_EN_ESPANOL = { C: "Do", D: "Re", E: "Mi", F: "Fa", G: "Sol", A: "La", B: "Si" };
+
+// Resumen de la canción (fase 123): secciones y acordes en el tono que se ve
+// (vista "acordes") o en grados (vista "funciones"). Devuelve el HTML y el
+// nombre de la tonalidad, «La menor», ya transportada.
+function resumen(texto, cancion, semitonos, vista) {
+  const pasos = acotar(semitonos || 0);
+  const alteracion = alteracionPara(cancion, pasos);
+  const nombrar = pasos ? (a) => transponerNombre(a, pasos, alteracion) : (a) => a;
+  const datos = leerSecciones(texto);
+  let tonalidad = "";
+  if (datos.tonica) {
+    const nombre = GRAFIA[alteracion || "#"][(datos.tonica.altura + pasos + 120) % 12];
+    tonalidad = NOTA_EN_ESPANOL[nombre[0]] + ({ "#": "♯", b: "♭" }[nombre[1]] || "") +
+      (datos.tonica.menor ? " menor" : " mayor");
+  }
+  return { html: resumenHtml(datos, { vista, nombrar }), tonalidad };
 }
 
 // Tira de diagramas. Las {define} de la canción solo valen en el tono
@@ -328,5 +361,5 @@ function abrirEditor({ texto, url, csrf, alGuardar }) {
 window.ChordPro = {
   LIMITE, acotar, parsear, aHtml, etiquetaTono,
   acordes, leerDefiniciones, cargarBase, diagramasHtml, montarDiagramas, abrirEditor, diagramaDe,
-  marcarCortes, pintarRitmos, parsearRitmo,
+  marcarCortes, pintarRitmos, parsearRitmo, resumen,
 };
