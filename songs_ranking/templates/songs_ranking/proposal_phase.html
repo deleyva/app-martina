@@ -23,6 +23,7 @@
       <h3 class="font-bold">Instructions</h3>
       <div class="text-sm">
         You can propose up to 3 songs for this survey. Search for songs using the Spotify search below.
+        While this phase is open you can remove any of your proposals and pick another song.
         <p class="mt-1">Remember, you cannot vote for your own proposals in the voting phase!</p>
       </div>
     </div>
@@ -84,7 +85,7 @@
           <div class="stats shadow my-3">
             <div class="stat">
               <div class="stat-title">Total Proposals</div>
-              <div class="stat-value text-lg">{{ all_proposals_count }}</div>
+              <div class="stat-value text-lg" id="all-proposals-counter">{{ all_proposals_count }}</div>
               <div class="stat-desc">From all participants</div>
             </div>
           </div>
@@ -111,3 +112,20 @@
   </div>
 </div>
 {% endblock content %}
+
+{% block inline_javascript %}
+{{ block.super }}
+<script>
+  // Al quitar una propuesta, el servidor manda las cuentas nuevas (fase 121).
+  document.body.addEventListener('updateProposalCounter', function (evt) {
+    document.getElementById('proposal-counter').textContent = evt.detail.mine;
+    document.getElementById('all-proposals-counter').textContent = evt.detail.total;
+  });
+  // Si no se pudo quitar, se dice por qué.
+  document.body.addEventListener('htmx:responseError', function (evt) {
+    if (evt.detail.pathInfo.requestPath.includes('/proposal/remove/')) {
+      alert(evt.detail.xhr.responseText);
+    }
+  });
+</script>
+{% endblock inline_javascript %}

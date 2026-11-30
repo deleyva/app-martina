@@ -1,7 +1,7 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.generic import ListView, DetailView, CreateView, View
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.contrib import messages
@@ -16,15 +16,37 @@ logger = logging.getLogger(__name__)
 from .models import Survey, Song, SongProposal, Vote
 from .spotify_client import SpotifyClient
 
+
+def survey_or_404(request, pk):
+    """La encuesta, o 404 si está oculta y quien la pide no la administra."""
+    survey = get_object_or_404(Survey, pk=pk)
+    if not survey.is_visible_to(request.user):
+        raise Http404
+    return survey
+
+
+class VisibleSurveyMixin:
+    """Para las vistas de detalle: una encuesta oculta no existe para los demás."""
+
+    def get_queryset(self):
+        return Survey.visible_to(self.request.user)
+
+
 class SurveyListView(ListView):
     model = Survey
     context_object_name = 'surveys'
     template_name = 'songs_ranking/survey_list.html'
     
     def get_queryset(self):
-        return Survey.objects.filter(is_active=True).order_by('-created_at')
+        return Survey.visible_to(self.request.user).filter(is_active=True).order_by('-created_at')
 
-class SurveyDetailView(DetailView):
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        for survey in context['surveys']:
+            survey.manageable = survey.can_be_managed_by(self.request.user)
+        return context
+
+class SurveyDetailView(VisibleSurveyMixin, DetailView):
     model = Survey
     context_object_name = 'survey'
     template_name = 'songs_ranking/survey_detail.html'
@@ -145,7 +167,7 @@ class ProposalPhaseView(LoginRequiredMixin, View):
     template_name = 'songs_ranking/proposal_phase.html'
     
     def get(self, request, pk):
-        survey = get_object_or_404(Survey, pk=pk)
+        survey = survey_or_404(request, pk)
         
         # Check if survey is in proposal phase
         if not survey.is_in_proposal_phase:
@@ -173,7 +195,7 @@ class ProposalPhaseView(LoginRequiredMixin, View):
 @method_decorator(require_POST, name='post')
 class AddProposalView(LoginRequiredMixin, View):
     def post(self, request, pk):
-        survey = get_object_or_404(Survey, pk=pk)
+        survey = survey_or_404(request, pk)
         
         # Check if survey is in proposal phase
         if not survey.is_in_proposal_phase:
@@ -249,7 +271,62 @@ class AddProposalView(LoginRequiredMixin, View):
         # Render the new proposal item for the list
         return render(request, 'songs_ranking/partials/proposal_item.html', {'proposal': proposal})
 
-class VotingPhaseView(LoginRequiredMixin, DetailView):
+@method_decorator(require_POST, name='post')
+class RemoveProposalView(LoginRequiredMixin, View):
+    """Quitar una propuesta propia mientras la fase de propuestas está abierta."""
+
+    def post(self, request, pk):
+        survey = survey_or_404(request, pk)
+
+        if not survey.is_in_proposal_phase:
+            return HttpResponse("Esta encuesta no está en fase de propuestas", status=400)
+
+        proposal = get_object_or_404(
+            SongProposal, pk=request.POST.get('proposal_id') or 0, survey=survey, participant=request.user
+        )
+        song = proposal.song
+        proposal.delete()
+
+        # «Volver a fase de propuestas» conserva los votos: si ya nadie propone
+        # la canción, sus votos se van con ella o saldrían en los resultados.
+        if not SongProposal.objects.filter(survey=survey, song=song).exists():
+            Vote.objects.filter(survey=survey, song=song).delete()
+
+        # Respuesta vacía: HTMX cambia la tarjeta por nada. Las cuentas viajan en
+        # un evento, porque el botón que hizo la petición desaparece con la tarjeta.
+        response = HttpResponse("")
+        response['HX-Trigger'] = json.dumps({
+            'updateProposalCounter': {
+                'mine': SongProposal.objects.filter(survey=survey, participant=request.user).count(),
+                'total': SongProposal.objects.filter(survey=survey).count(),
+            }
+        })
+        return response
+
+
+@method_decorator(require_POST, name='post')
+class ToggleHiddenView(LoginRequiredMixin, View):
+    """Ocultar una encuesta terminada, o volver a mostrarla."""
+
+    def post(self, request, pk):
+        survey = get_object_or_404(Survey, pk=pk)
+        if not survey.can_be_managed_by(request.user):
+            raise Http404
+
+        if survey.hidden:
+            survey.hidden = False
+            messages.success(request, f"«{survey.title}» vuelve a verse en la lista.")
+        elif not survey.is_completed:
+            messages.error(request, "Solo se puede ocultar una encuesta terminada.")
+            return redirect('songs_ranking:survey_list')
+        else:
+            survey.hidden = True
+            messages.success(request, f"«{survey.title}» queda oculta: solo la ves tú.")
+        survey.save(update_fields=['hidden'])
+        return redirect('songs_ranking:survey_list')
+
+
+class VotingPhaseView(LoginRequiredMixin, VisibleSurveyMixin, DetailView):
     model = Survey
     template_name = 'songs_ranking/voting_phase.html'
     
@@ -326,7 +403,7 @@ class VotingPhaseView(LoginRequiredMixin, DetailView):
 @method_decorator(require_POST, name='post')
 class AddVoteView(LoginRequiredMixin, View):
     def post(self, request, pk):
-        survey = get_object_or_404(Survey, pk=pk)
+        survey = survey_or_404(request, pk)
         
         # Check if survey is in voting phase
         if not survey.is_in_voting_phase:
@@ -394,7 +471,7 @@ class AddVoteView(LoginRequiredMixin, View):
 @method_decorator(require_POST, name='post')
 class RemoveVoteView(LoginRequiredMixin, View):
     def post(self, request, pk):
-        survey = get_object_or_404(Survey, pk=pk)
+        survey = survey_or_404(request, pk)
         
         # Check if survey is in voting phase
         if not survey.is_in_voting_phase:
@@ -437,7 +514,7 @@ class RemoveVoteView(LoginRequiredMixin, View):
         
         return response
 
-class ResultsView(DetailView):
+class ResultsView(VisibleSurveyMixin, DetailView):
     model = Survey
     template_name = 'songs_ranking/results.html'
     context_object_name = 'survey'

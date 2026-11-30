@@ -21,6 +21,9 @@ class Survey(models.Model):
     voting_phase_start = models.DateTimeField(_("Voting phase start"))
     voting_phase_end = models.DateTimeField(_("Voting phase end"))
     is_active = models.BooleanField(_("Is active"), default=True)
+    # Oculta: solo la ven quien la creó y los superusuarios (fase 121). No es
+    # `is_active`, que la quita de la lista para todo el mundo.
+    hidden = models.BooleanField(_("Hidden"), default=False)
     
     def __str__(self):
         return self.title
@@ -39,6 +42,23 @@ class Survey(models.Model):
     def is_completed(self):
         return timezone.now() > self.voting_phase_end
     
+    def can_be_managed_by(self, user):
+        """Quien la creó o un superusuario: los mismos que la cambian de fase."""
+        return bool(user and user.is_authenticated and (user.is_superuser or user == self.creator))
+
+    def is_visible_to(self, user):
+        return not self.hidden or self.can_be_managed_by(user)
+
+    @classmethod
+    def visible_to(cls, user):
+        """Las encuestas que `user` puede ver: las que no están ocultas y las suyas."""
+        todas = cls.objects.all()
+        if user and user.is_authenticated:
+            if user.is_superuser:
+                return todas
+            return todas.filter(models.Q(hidden=False) | models.Q(creator=user))
+        return todas.filter(hidden=False)
+
     @property
     def current_phase(self):
         if self.is_in_proposal_phase:

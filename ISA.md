@@ -7355,3 +7355,42 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 - **Docker Desktop no arrancó** (se lanza y no queda ningún proceso), así que no hubo app en local ni suite de pytest. Se comprobó con un arnés: un servidor de Bun en `127.0.0.1` que sirve el `registro.js` y el CSS del repo con un `estado` y una `asistencia` inventados, y rechaza todo lo que no sea GET. Lo que no cubre: el Registro y la pestaña Final con el paquete nuevo (su código no se ha tocado: el diff es `Informes.jsx`, una línea de `App.jsx` y los dos ficheros nuevos).
 - **Lectura de producción, solo nombres de columna y recuentos:** ningún instrumento se llama «nota media»; en 1-G-BIL, 18 de 18 notas manuales puestas en la 1.ª evaluación y ningún motivo escrito.
 - **2026-11-30 — Desplegada con el «despliega» de Jesús.** `main` al día con el remoto (1 por delante, 0 por detrás), push de `2e075c5` y `just deploy-production`: el servidor pasó de `3c8ba0d` a `2e075c5`, sin migraciones, los seis contenedores arrancaron.
+
+## Fase 121 — Canciones: quitar tus propuestas y ocultar encuestas cerradas (2026-11-30) · CONSTRUIDA Y PROBADA EN LOCAL (30 tests, Chrome); SIN PUSH NI DESPLIEGUE; AL DESPLEGAR APLICA `songs_ranking.0002_survey_hidden`, QUE OCULTA LAS ENCUESTAS TERMINADAS
+
+**Goal (literal de Jesús, 2026-11-30):** «en la app songs de apps.iesmartinabescos.es quiero que añadas la posibilidad de quitar tus propuestas o tus votos de la lista mientras esté abierta cada una de las fases. ahora, por ejemplo, he añadido Sky Full of Stars y no puedo eliminarla. También quiero que quites u ocultes a los usuarios que no sean administradores las encuestas ya cerradas. No quiero que todas las encuestas cerradas se oculten por defecto, pero sí poder ocultarlas yo. En concreto, hoy por hoy, quiero que las que estén cerradas o determinadas ya se oculten.»
+
+**Qué hay.** `songs_ranking` (en `/songs/`) no tiene tests. Quitar un voto ya existe (`RemoveVoteView` y el botón «Remove Vote» en la fase de votación). Quitar una propuesta no: ni vista ni botón. La lista de encuestas enseña a todo el mundo las que tienen `is_active`, cerradas incluidas.
+
+**Decisiones.**
+- Una propuesta se quita solo en la fase de propuestas y solo si es tuya; un voto, solo en la de votación (ya era así).
+- Al quitar una propuesta, si nadie más propuso esa canción en la encuesta, se van también los votos que tuviera: pueden existir porque «Volver a fase de propuestas» los conserva, y sin propuesta saldrían en los resultados.
+- Ocultar es un campo nuevo, `hidden`, no `is_active`: una encuesta sin `is_active` no la ve nadie en la lista, y Jesús tiene que seguir viéndolas.
+- «Administrador» es lo que ya usa la app para avanzar de fase: quien creó la encuesta o un superusuario.
+- Solo se puede ocultar una encuesta terminada; volver a mostrarla, siempre.
+- Una encuesta oculta da 404 a quien no la administra, también entrando por la dirección directa.
+- Las que hoy están terminadas se ocultan en la misma migración, una sola vez. Las que terminen después no se ocultan solas.
+
+### Claims
+
+- [x] **C866** — En la fase de propuestas, cada propuesta tuya tiene un botón «Quitar» que la borra y baja el contador. *Falsador: test de la vista y Chrome.* **Evidencia:** tests `test_quitar_una_propuesta_propia…`, `test_tras_quitarla_se_puede_proponer_otra` y `test_la_pagina_de_propuestas_trae_el_boton_de_quitar`. Chrome en local, como una alumna de prueba: «Quitar» sobre «A Sky Full of Stars» deja solo «El pescador» y los contadores pasan de 2 a 1 (captura vista).
+- [x] **C867** — Nadie quita una propuesta ajena ni una propia fuera de la fase de propuestas. *Falsador: tests (403/404 y 400), para toda fase que no sea la de propuestas.* **Evidencia:** ajena: 404 para un compañero, para quien creó la encuesta y para un superusuario; de otra encuesta: 404; fuera de fase: 400 en las tres fases que no son la de propuestas; sin sesión, al login; por GET, 405.
+- [x] **C868** — Al quitar la última propuesta de una canción se borran sus votos en esa encuesta; si otro la propuso también, se quedan. *Falsador: tests.* **Evidencia:** `test_al_quitar_la_ultima_propuesta_de_una_cancion_se_van_sus_votos`: se van los de la canción que ya nadie propone y se quedan los de la compartida, los de otra canción y los de esa misma canción en otra encuesta.
+- [x] **C869** — Quitar un voto en la fase de votación sigue funcionando y no se puede fuera de ella. *Falsador: tests.* **Evidencia:** `test_quitar_un_voto_en_fase_de_votacion`, el botón en la página de votación y 400 en las otras tres fases. La vista y el botón ya existían: no se ha tocado más que el 404 de las ocultas.
+- [x] **C870** — Una encuesta oculta no sale en la lista ni abre su detalle, resultados, propuestas o votación a quien no la administra (anónimo incluido); quien la administra la ve marcada como «Oculta». *Falsador: tests sobre todas las rutas con `pk`.* **Evidencia:** `test_una_oculta_no_existe_para_los_demas_en_ninguna_ruta` recorre las 4 fases × 4 rutas GET y 4 POST (404 en todas, y nada se borra); la lista, para anónimo, alumna, creador y superusuario; `Survey.visible_to` coincide con `is_visible_to` en 8 encuestas × 4 usuarios. Chrome en local: la alumna no ve la oculta y su detalle y sus resultados dan 404.
+- [x] **C871** — Quien administra una encuesta terminada puede ocultarla y volver a mostrarla desde la lista; los demás no, y una encuesta sin terminar no se puede ocultar. *Falsador: tests y Chrome.* **Evidencia:** tests de ida y vuelta, del superusuario, de «los demás» (404 y sin botón) y de las tres fases sin terminar. Chrome en local: «Ocultar» en la terminada, que pasa a llevar «Oculta: solo la ves tú» y «Mostrar»; la abierta no tiene botón (capturas vistas).
+- [x] **C872** — La migración añade `hidden` y oculta las encuestas que ya han terminado, y solo esas. *Falsador: test de la función de la migración con una terminada y otra abierta; `sqlmigrate`.* **Evidencia:** `test_la_migracion_oculta_las_terminadas_y_solo_esas` (una por fase); `sqlmigrate songs_ranking 0002`: un `ADD COLUMN "hidden" boolean` y la operación de Python; `makemigrations --check`: sin cambios. En local se aplicó y ocultó las tres encuestas terminadas que había.
+- [ ] **C873** — En producción: «Quitar» funciona sobre una propuesta y las encuestas terminadas no salen sin sesión de administrador. *Falsador: Chrome tras desplegar.* **[DEFERRED-VERIFY]** Espera al «despliega».
+
+### Anti-claims
+
+- Ninguna encuesta, propuesta ni voto de producción se borra con el despliegue: la migración solo pone `hidden`.
+- Las encuestas que terminen en adelante no se ocultan solas.
+- Nada se empuja ni se despliega sin el «despliega» de Jesús.
+
+### Log
+
+- **2026-11-30 — Construida.** `Survey.hidden` con `can_be_managed_by`, `is_visible_to` y `visible_to`; `RemoveProposalView` y `ToggleHiddenView` con sus rutas; `survey_or_404` en las vistas de propuestas y votos y `VisibleSurveyMixin` en detalle, votación y resultados; botón «Quitar» en cada propuesta y «Ocultar»/«Mostrar» en la lista; `hidden` en el admin. `songs_ranking/tests.py` pasa de vacío a 30 tests.
+- **Un fallo visto en Chrome y no en los tests:** el contador no bajaba al quitar, porque el aviso iba en el botón y el botón desaparece con la tarjeta. Ahora las cuentas (las tuyas y el total) las manda el servidor en un evento `updateProposalCounter`.
+- **Usuarios de prueba en local:** la app de música exige ser profesor o estar matriculado, así que hicieron falta un `is_staff` y una matrícula. Se entró con sesiones creadas en la base local; al acabar se borraron las sesiones, los dos usuarios, las dos encuestas y las canciones de prueba.
+- **Docker** lo arrancó Jesús a media fase; hasta entonces no hubo forma de pasar tests.

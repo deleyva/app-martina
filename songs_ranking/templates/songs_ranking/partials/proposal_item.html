@@ -1,4 +1,4 @@
-<div class="card bg-base-100 shadow-lg">
+<div class="card bg-base-100 shadow-lg proposal-item">
   <div class="card-body p-4">
     <div class="flex items-center gap-3">
       {% if proposal.song.image_url %}
@@ -18,6 +18,18 @@
           <p class="text-xs opacity-70">{{ proposal.song.album }}</p>
         {% endif %}
       </div>
+    </div>
+
+    <div class="card-actions justify-end">
+      <button
+        type="button"
+        class="btn btn-xs btn-error btn-outline"
+        hx-post="{% url 'songs_ranking:remove_proposal' proposal.survey_id %}"
+        hx-vals='{"proposal_id": "{{ proposal.id }}"}'
+        hx-target="closest .proposal-item"
+        hx-swap="outerHTML">
+        Quitar
+      </button>
     </div>
     
     {% if proposal.song.preview_url %}

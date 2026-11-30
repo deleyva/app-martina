@@ -34,10 +34,23 @@
             {% elif survey.current_phase == "completed" %}
               <div class="badge badge-accent">Completed</div>
             {% endif %}
+            {% if survey.hidden %}
+              <div class="badge badge-warning">Oculta: solo la ves tú</div>
+            {% endif %}
             
             <p class="mt-3">{{ survey.description|truncatechars:100 }}</p>
             
             <div class="card-actions justify-end mt-4">
+              {% if survey.manageable %}
+                {% if survey.hidden or survey.is_completed %}
+                  <form method="POST" action="{% url 'songs_ranking:toggle_hidden' survey.id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-ghost btn-sm">
+                      {% if survey.hidden %}Mostrar{% else %}Ocultar{% endif %}
+                    </button>
+                  </form>
+                {% endif %}
+              {% endif %}
               <a href="{% url 'songs_ranking:survey_detail' survey.id %}" class="btn btn-outline btn-sm">
                 View Details
               </a>

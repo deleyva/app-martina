@@ -5,8 +5,8 @@ from .models import Survey, Song, SongProposal, Vote
 
 @admin.register(Survey)
 class SurveyAdmin(admin.ModelAdmin):
-    list_display = ('title', 'creator', 'current_phase', 'is_active')
-    list_filter = ('is_active', 'created_at')
+    list_display = ('title', 'creator', 'current_phase', 'is_active', 'hidden')
+    list_filter = ('is_active', 'hidden', 'created_at')
     search_fields = ('title', 'description')
 
 @admin.register(Song)

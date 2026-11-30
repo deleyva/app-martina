@@ -1,3 +1,357 @@
-from django.test import TestCase
+"""Quitar propuestas y votos, y ocultar encuestas (fase 121)."""
 
-# Create your tests here.
+import json
+from datetime import timedelta
+from importlib import import_module
+
+import pytest
+from django.contrib.auth.models import AnonymousUser
+from django.urls import reverse
+from django.utils import timezone
+
+from martina_bescos_app.users.tests.factories import UserFactory
+from songs_ranking.models import Song
+from songs_ranking.models import SongProposal
+from songs_ranking.models import Survey
+from songs_ranking.models import Vote
+
+pytestmark = pytest.mark.django_db
+
+FASES = ["not_started", "proposal", "voting", "completed"]
+
+
+def encuesta(creator, fase="proposal", **campos):
+    """Una encuesta colocada en la fase que se pida."""
+    ahora = timezone.now()
+    dia = timedelta(days=1)
+    fechas = {
+        "not_started": (ahora + dia, ahora + 2 * dia, ahora + 3 * dia, ahora + 4 * dia),
+        "proposal": (ahora - dia, ahora + dia, ahora + 2 * dia, ahora + 3 * dia),
+        "voting": (ahora - 3 * dia, ahora - 2 * dia, ahora - dia, ahora + dia),
+        "completed": (ahora - 4 * dia, ahora - 3 * dia, ahora - 2 * dia, ahora - dia),
+    }[fase]
+    campos.setdefault("title", f"Encuesta {fase}")
+    survey = Survey.objects.create(
+        creator=creator,
+        proposal_phase_start=fechas[0],
+        proposal_phase_end=fechas[1],
+        voting_phase_start=fechas[2],
+        voting_phase_end=fechas[3],
+        **campos,
+    )
+    assert survey.current_phase == fase
+    return survey
+
+
+def cancion(n=1):
+    return Song.objects.create(spotify_id=f"sp{n}", name=f"Canción {n}", artist="Artista")
+
+
+@pytest.fixture
+def profe():
+    return UserFactory()
+
+
+@pytest.fixture
+def alumna():
+    return UserFactory()
+
+
+@pytest.fixture
+def otro():
+    return UserFactory()
+
+
+def quitar(client, survey, proposal):
+    return client.post(
+        reverse("songs_ranking:remove_proposal", args=[survey.pk]), {"proposal_id": proposal.pk}
+    )
+
+
+# --- Quitar una propuesta ----------------------------------------------------
+
+
+def test_quitar_una_propuesta_propia_en_fase_de_propuestas(client, profe, alumna):
+    survey = encuesta(profe)
+    propuesta = SongProposal.objects.create(survey=survey, song=cancion(), participant=alumna)
+    client.force_login(alumna)
+
+    respuesta = quitar(client, survey, propuesta)
+
+    assert respuesta.status_code == 200
+    assert respuesta.content == b""
+    # Las cuentas nuevas viajan en un evento de HTMX: la suya y la de todos.
+    assert json.loads(respuesta["HX-Trigger"]) == {"updateProposalCounter": {"mine": 0, "total": 0}}
+    assert not SongProposal.objects.filter(pk=propuesta.pk).exists()
+
+
+def test_tras_quitarla_se_puede_proponer_otra(client, profe, alumna):
+    survey = encuesta(profe)
+    propuestas = [
+        SongProposal.objects.create(survey=survey, song=cancion(n), participant=alumna) for n in range(3)
+    ]
+    client.force_login(alumna)
+    nueva = {"spotify_id": "sp99", "name": "Otra", "artist": "Alguien"}
+    anadir = reverse("songs_ranking:add_proposal", args=[survey.pk])
+
+    assert client.post(anadir, nueva).status_code == 400  # ya tiene tres
+    assert quitar(client, survey, propuestas[0]).status_code == 200
+    assert client.post(anadir, nueva).status_code == 200
+    assert SongProposal.objects.filter(survey=survey, participant=alumna).count() == 3
+
+
+def test_la_pagina_de_propuestas_trae_el_boton_de_quitar(client, profe, alumna):
+    survey = encuesta(profe)
+    propuesta = SongProposal.objects.create(survey=survey, song=cancion(), participant=alumna)
+    client.force_login(alumna)
+
+    html = client.get(reverse("songs_ranking:proposal_phase", args=[survey.pk])).content.decode()
+
+    assert reverse("songs_ranking:remove_proposal", args=[survey.pk]) in html
+    assert f'"proposal_id": "{propuesta.pk}"' in html
+
+
+def test_nadie_quita_una_propuesta_ajena(client, profe, alumna, otro):
+    survey = encuesta(profe)
+    propuesta = SongProposal.objects.create(survey=survey, song=cancion(), participant=alumna)
+
+    # Ni un compañero, ni quien administra la encuesta, ni un superusuario.
+    for usuario in (otro, profe, UserFactory(is_superuser=True)):
+        client.force_login(usuario)
+        assert quitar(client, survey, propuesta).status_code == 404
+    assert SongProposal.objects.filter(pk=propuesta.pk).exists()
+
+
+def test_una_propuesta_de_otra_encuesta_no_se_quita_desde_esta(client, profe, alumna):
+    survey, otra = encuesta(profe), encuesta(profe)
+    propuesta = SongProposal.objects.create(survey=otra, song=cancion(), participant=alumna)
+    client.force_login(alumna)
+
+    assert quitar(client, survey, propuesta).status_code == 404
+    assert SongProposal.objects.filter(pk=propuesta.pk).exists()
+
+
+@pytest.mark.parametrize("fase", [f for f in FASES if f != "proposal"])
+def test_fuera_de_la_fase_de_propuestas_no_se_quita(client, profe, alumna, fase):
+    survey = encuesta(profe, fase)
+    propuesta = SongProposal.objects.create(survey=survey, song=cancion(), participant=alumna)
+    client.force_login(alumna)
+
+    assert quitar(client, survey, propuesta).status_code == 400
+    assert SongProposal.objects.filter(pk=propuesta.pk).exists()
+
+
+def test_quitar_pide_sesion_y_post(client, profe, alumna):
+    survey = encuesta(profe)
+    propuesta = SongProposal.objects.create(survey=survey, song=cancion(), participant=alumna)
+
+    assert quitar(client, survey, propuesta).status_code == 302  # al login
+    client.force_login(alumna)
+    assert client.get(reverse("songs_ranking:remove_proposal", args=[survey.pk])).status_code == 405
+    assert SongProposal.objects.filter(pk=propuesta.pk).exists()
+
+
+def test_al_quitar_la_ultima_propuesta_de_una_cancion_se_van_sus_votos(client, profe, alumna, otro):
+    survey = encuesta(profe)
+    suya, de_los_dos, ajena = cancion(1), cancion(2), cancion(3)
+    propuesta = SongProposal.objects.create(survey=survey, song=suya, participant=alumna)
+    compartida = SongProposal.objects.create(survey=survey, song=de_los_dos, participant=alumna)
+    SongProposal.objects.create(survey=survey, song=de_los_dos, participant=otro)
+    SongProposal.objects.create(survey=survey, song=ajena, participant=otro)
+    # Votos que quedaron de una fase de votación anterior.
+    for song in (suya, de_los_dos, ajena):
+        Vote.objects.create(survey=survey, song=song, voter=profe)
+    # La misma canción votada en otra encuesta no se toca.
+    otra = encuesta(profe)
+    SongProposal.objects.create(survey=otra, song=suya, participant=otro)
+    Vote.objects.create(survey=otra, song=suya, voter=profe)
+    client.force_login(alumna)
+
+    assert quitar(client, survey, propuesta).status_code == 200
+    assert quitar(client, survey, compartida).status_code == 200
+
+    assert not Vote.objects.filter(survey=survey, song=suya).exists()
+    assert Vote.objects.filter(survey=survey, song=de_los_dos).count() == 1
+    assert Vote.objects.filter(survey=survey, song=ajena).count() == 1
+    assert Vote.objects.filter(survey=otra, song=suya).count() == 1
+    assert Song.objects.filter(pk=suya.pk).exists()
+
+
+# --- Quitar un voto ----------------------------------------------------------
+
+
+def test_quitar_un_voto_en_fase_de_votacion(client, profe, alumna, otro):
+    survey = encuesta(profe, "voting")
+    song = cancion()
+    SongProposal.objects.create(survey=survey, song=song, participant=otro)
+    client.force_login(alumna)
+    datos = {"song_id": song.pk}
+
+    assert client.post(reverse("songs_ranking:add_vote", args=[survey.pk]), datos).status_code == 200
+    assert Vote.objects.filter(survey=survey, voter=alumna).count() == 1
+    assert client.post(reverse("songs_ranking:remove_vote", args=[survey.pk]), datos).status_code == 200
+    assert not Vote.objects.filter(survey=survey, voter=alumna).exists()
+
+
+def test_la_pagina_de_votacion_trae_el_boton_de_quitar_el_voto(client, profe, alumna, otro):
+    survey = encuesta(profe, "voting")
+    song = cancion()
+    SongProposal.objects.create(survey=survey, song=song, participant=otro)
+    Vote.objects.create(survey=survey, song=song, voter=alumna)
+    client.force_login(alumna)
+
+    html = client.get(reverse("songs_ranking:voting_phase", args=[survey.pk])).content.decode()
+
+    assert reverse("songs_ranking:remove_vote", args=[survey.pk]) in html
+
+
+@pytest.mark.parametrize("fase", [f for f in FASES if f != "voting"])
+def test_fuera_de_la_fase_de_votacion_no_se_quita_el_voto(client, profe, alumna, fase):
+    survey = encuesta(profe, fase)
+    song = cancion()
+    Vote.objects.create(survey=survey, song=song, voter=alumna)
+    client.force_login(alumna)
+
+    respuesta = client.post(reverse("songs_ranking:remove_vote", args=[survey.pk]), {"song_id": song.pk})
+
+    assert respuesta.status_code == 400
+    assert Vote.objects.filter(survey=survey, voter=alumna).count() == 1
+
+
+# --- Encuestas ocultas -------------------------------------------------------
+
+RUTAS_GET = ["survey_detail", "results", "proposal_phase", "voting_phase"]
+RUTAS_POST = ["add_proposal", "remove_proposal", "add_vote", "remove_vote"]
+
+
+def titulos(respuesta):
+    return {s.title for s in respuesta.context["surveys"]}
+
+
+def test_la_lista_no_ensena_las_ocultas_a_quien_no_las_administra(client, profe, alumna):
+    visible = encuesta(profe, "completed", title="Visible")
+    oculta = encuesta(profe, "completed", title="Escondida", hidden=True)
+    lista = reverse("songs_ranking:survey_list")
+
+    assert titulos(client.get(lista)) == {visible.title}  # sin sesión
+    client.force_login(alumna)
+    assert titulos(client.get(lista)) == {visible.title}
+    client.force_login(profe)
+    respuesta = client.get(lista)
+    assert titulos(respuesta) == {visible.title, oculta.title}
+    assert "Oculta: solo la ves tú" in respuesta.content.decode()
+    client.force_login(UserFactory(is_superuser=True))
+    assert titulos(client.get(lista)) == {visible.title, oculta.title}
+
+
+def test_una_terminada_sin_ocultar_la_sigue_viendo_todo_el_mundo(client, profe, alumna):
+    survey = encuesta(profe, "completed")
+    client.force_login(alumna)
+
+    assert titulos(client.get(reverse("songs_ranking:survey_list"))) == {survey.title}
+    assert client.get(reverse("songs_ranking:results", args=[survey.pk])).status_code == 200
+
+
+@pytest.mark.parametrize("fase", FASES)
+def test_una_oculta_no_existe_para_los_demas_en_ninguna_ruta(client, profe, alumna, fase):
+    survey = encuesta(profe, fase, hidden=True)
+    song = cancion()
+    propuesta = SongProposal.objects.create(survey=survey, song=song, participant=alumna)
+    Vote.objects.create(survey=survey, song=song, voter=alumna)
+    datos = {"song_id": song.pk, "proposal_id": propuesta.pk, "spotify_id": "x", "name": "x", "artist": "x"}
+
+    # Sin sesión: las públicas dan 404; las demás mandan al login.
+    for nombre in ("survey_detail", "results"):
+        assert client.get(reverse(f"songs_ranking:{nombre}", args=[survey.pk])).status_code == 404
+
+    client.force_login(alumna)
+    for nombre in RUTAS_GET:
+        assert client.get(reverse(f"songs_ranking:{nombre}", args=[survey.pk])).status_code == 404, nombre
+    for nombre in RUTAS_POST:
+        assert client.post(reverse(f"songs_ranking:{nombre}", args=[survey.pk]), datos).status_code == 404, nombre
+    assert SongProposal.objects.filter(pk=propuesta.pk).exists()
+    assert Vote.objects.filter(survey=survey).count() == 1
+
+    client.force_login(profe)
+    assert client.get(reverse("songs_ranking:survey_detail", args=[survey.pk])).status_code == 200
+    assert client.get(reverse("songs_ranking:results", args=[survey.pk])).status_code == 200
+
+
+def test_quien_la_administra_la_oculta_y_la_vuelve_a_mostrar(client, profe):
+    survey = encuesta(profe, "completed")
+    client.force_login(profe)
+    alternar = reverse("songs_ranking:toggle_hidden", args=[survey.pk])
+
+    html = client.get(reverse("songs_ranking:survey_list")).content.decode()
+    assert alternar in html
+    assert "Ocultar" in html
+
+    assert client.post(alternar).status_code == 302
+    survey.refresh_from_db()
+    assert survey.hidden is True
+    assert "Mostrar" in client.get(reverse("songs_ranking:survey_list")).content.decode()
+
+    assert client.post(alternar).status_code == 302
+    survey.refresh_from_db()
+    assert survey.hidden is False
+
+
+def test_un_superusuario_tambien_puede_ocultarla(client, profe):
+    survey = encuesta(profe, "completed")
+    client.force_login(UserFactory(is_superuser=True))
+
+    client.post(reverse("songs_ranking:toggle_hidden", args=[survey.pk]))
+
+    survey.refresh_from_db()
+    assert survey.hidden is True
+
+
+@pytest.mark.parametrize("oculta", [False, True])
+def test_los_demas_no_ocultan_ni_muestran(client, profe, alumna, oculta):
+    survey = encuesta(profe, "completed", hidden=oculta)
+    alternar = reverse("songs_ranking:toggle_hidden", args=[survey.pk])
+
+    assert client.post(alternar).status_code == 302  # sin sesión, al login
+    client.force_login(alumna)
+    assert client.post(alternar).status_code == 404
+    assert alternar not in client.get(reverse("songs_ranking:survey_list")).content.decode()
+    survey.refresh_from_db()
+    assert survey.hidden is oculta
+
+
+@pytest.mark.parametrize("fase", [f for f in FASES if f != "completed"])
+def test_una_encuesta_sin_terminar_no_se_oculta(client, profe, fase):
+    survey = encuesta(profe, fase)
+    client.force_login(profe)
+    alternar = reverse("songs_ranking:toggle_hidden", args=[survey.pk])
+
+    assert alternar not in client.get(reverse("songs_ranking:survey_list")).content.decode()
+    client.post(alternar)
+
+    survey.refresh_from_db()
+    assert survey.hidden is False
+
+
+def test_visible_to_coincide_con_is_visible_to(profe, alumna):
+    """Las dos formas de preguntar lo mismo no pueden discrepar."""
+    encuestas = [encuesta(profe, fase, hidden=oculta) for fase in FASES for oculta in (False, True)]
+    for usuario in (AnonymousUser(), alumna, profe, UserFactory(is_superuser=True)):
+        vistas = set(Survey.visible_to(usuario).values_list("pk", flat=True))
+        assert vistas == {s.pk for s in encuestas if s.is_visible_to(usuario)}
+
+
+# --- La migración ------------------------------------------------------------
+
+
+def test_la_migracion_oculta_las_terminadas_y_solo_esas(profe):
+    from django.apps import apps
+
+    por_fase = {fase: encuesta(profe, fase) for fase in FASES}
+    migracion = import_module("songs_ranking.migrations.0002_survey_hidden")
+
+    migracion.ocultar_las_terminadas(apps, None)
+
+    for fase, survey in por_fase.items():
+        survey.refresh_from_db()
+        assert survey.hidden is (fase == "completed"), fase
+    assert Survey.objects.count() == len(FASES)
