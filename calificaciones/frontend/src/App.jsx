@@ -407,7 +407,6 @@ export default function App() {
             datos={datos}
             alumno={alumno}
             trimestre={trimestre}
-            modo={modo}
             onElegir={setAlumnoElegido}
             asistencia={asistencia}
           />

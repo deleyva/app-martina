@@ -1,4 +1,7 @@
 // El informe de un alumno, para leer o imprimir. Es el de `notas`.
+//
+// La nota que enseña es la que el profesor pone a mano en «Obs.» (fase 120).
+// La media calculada no sale aquí: ni la LOMLOE ni la simple.
 
 import { BookOpen, ClipboardList, Printer } from 'lucide-react';
 import Foto from './Foto.jsx';
@@ -6,9 +9,8 @@ import { fechaCorta } from './Asistencia.jsx';
 import {
   PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip,
 } from 'recharts';
-import {
-  TERMS, TERM_LABELS, TERM_LARGOS, estiloCualitativa, estiloDeNota, notaDe, numero,
-} from './estilos.js';
+import { TERMS, TERM_LABELS, TERM_LARGOS, estiloDeNota, numero } from './estilos.js';
+import { notaDelInforme, progresionDelInforme } from './informe.js';
 
 // Faltas, retrasos y material del trimestre, con fechas, y las notas que el
 // profesor marcó para el informe (fase 102). Solo lee `informe`, que el
@@ -75,12 +77,11 @@ function AsistenciaDelInforme({ asistencia, alumno, trimestre }) {
   );
 }
 
-export default function Informes({ datos, alumno, trimestre, modo, onElegir, asistencia }) {
+export default function Informes({ datos, alumno, trimestre, onElegir, asistencia }) {
   const bloque = datos.trimestres[trimestre];
   const suyo = alumno.trimestres[trimestre];
-  const nota = notaDe(suyo, modo);
-  const q = estiloCualitativa(nota.cualitativa);
-  const score = numero(nota.exacta) ?? 0;
+  const nota = notaDelInforme(suyo);
+  const q = nota.estilo;
 
   const competencias = bloque.competencias.map((ce) => ({
     name: ce.codigo,
@@ -128,7 +129,7 @@ export default function Informes({ datos, alumno, trimestre, modo, onElegir, asi
               <div className="w-full grid grid-cols-2 gap-2 mb-6">
                 <div className="bg-indigo-50 p-3 rounded-2xl border border-indigo-100">
                   <div className="text-[9px] font-black text-indigo-400 uppercase mb-0.5">Nota Final</div>
-                  <div className="text-2xl font-black text-indigo-600">{nota.texto || '—'}</div>
+                  <div className={`text-2xl font-black ${nota.puesta ? q.color : 'text-slate-300'}`}>{q.label || '—'}</div>
                 </div>
                 <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
                   <div className="text-[9px] font-black text-slate-400 uppercase mb-0.5">Cualitativa</div>
@@ -163,20 +164,21 @@ export default function Informes({ datos, alumno, trimestre, modo, onElegir, asi
             </h4>
             <div className="space-y-1.5">
               {TERMS.map((term) => {
-                const deEse = alumno.trimestres[term];
-                const n = notaDe(deEse, modo);
-                const tq = estiloCualitativa(n.cualitativa);
+                const p = progresionDelInforme(alumno.trimestres[term]);
+                const tq = p.estilo;
                 return (
                   <div key={term} className={`flex justify-between items-center text-[11px] py-1.5 px-2 rounded-lg ${trimestre === term ? 'bg-indigo-50' : ''}`}>
                     <span className={`font-bold ${trimestre === term ? 'text-indigo-600' : 'text-slate-500'}`}>
                       {TERM_LABELS[term]}
                     </span>
-                    {deEse.con_datos ? (
+                    {p.estado === 'puesta' ? (
                       <span className={`px-2 py-0.5 rounded font-black text-[10px] ${tq.color} ${tq.bg}`}>
-                        {n.texto} ({tq.label})
+                        {tq.full} ({tq.label})
                       </span>
                     ) : (
-                      <span className="text-slate-300 text-[10px]">Sin datos</span>
+                      <span className="text-slate-300 text-[10px]">
+                        {p.estado === 'sin_calificar' ? 'Sin calificar' : 'Sin datos'}
+                      </span>
                     )}
                   </div>
                 );
@@ -223,22 +225,20 @@ export default function Informes({ datos, alumno, trimestre, modo, onElegir, asi
           {/* Observations */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print:border-slate-300">
             <h3 className="text-sm font-black mb-3 text-slate-800">OBSERVACIONES FORMATIVAS</h3>
-            <p className="text-slate-500 text-sm leading-relaxed mb-4">
-              El desempeno de <strong>{alumno.nombre}</strong> en el area de {datos.grupo.materia} durante
-              la {TERM_LARGOS[trimestre].toLowerCase()} se situa
-              en un nivel <strong className={q.color}>{q.full} ({q.label})</strong> con una puntuacion
-              de <strong>{nota.texto || '0.0'}</strong> sobre 10.
-              {score < 5
-                ? ' El alumno/a presenta dificultades que requieren atencion inmediata para completar las tareas y pruebas no calificadas.'
-                : score >= 9
-                  ? ' Demuestra un dominio excelente de las competencias musicales evaluadas, destacando en todas las areas.'
-                  : ' Muestra un progreso adecuado, integrando los conocimientos teoricos con la practica instrumental y el analisis auditivo.'}
-            </p>
-            {suyo.manual && (
-              <p className="text-slate-600 text-sm italic border-l-2 border-indigo-200 pl-3 mb-4">
-                Calificacion puesta por el profesor: <strong>{estiloCualitativa(suyo.manual).full}</strong>
-                {suyo.motivo && ` — ${suyo.motivo}`}
+            {nota.puesta ? (
+              <p className="text-slate-500 text-sm leading-relaxed mb-4">
+                El desempeño de <strong>{alumno.nombre}</strong> en el área de {datos.grupo.materia} durante
+                la {TERM_LARGOS[trimestre].toLowerCase()} se sitúa
+                en un nivel <strong className={q.color}>{q.full} ({q.label})</strong>. {nota.frase}
               </p>
+            ) : (
+              <p className="text-slate-500 text-sm leading-relaxed mb-4">
+                <strong>{alumno.nombre}</strong> todavía no tiene calificación en
+                la {TERM_LARGOS[trimestre].toLowerCase()} de {datos.grupo.materia}.
+              </p>
+            )}
+            {nota.puesta && suyo.motivo && (
+              <p className="text-slate-600 text-sm italic border-l-2 border-indigo-200 pl-3 mb-4">{suyo.motivo}</p>
             )}
             <div className="flex gap-2 print:hidden">
               <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-full text-[9px] font-black border border-indigo-100 uppercase">

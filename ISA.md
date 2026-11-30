@@ -7320,3 +7320,37 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 - **Visto de paso, sin tocar:** en esa foto no se encontró el folio (hay un taco de hojas debajo y otro papel arriba), así que salió con la mesa. Es el caso «sin folio claro no se recorta» de la fase 84.
 - **Commit local `2d9733f`** (documento y test). Sin empujar.
 - **2026-11-26 — Desplegada con el «despliega» de Jesús.** Antes del push, `pytest clases calificaciones preguntas` en Postgres sobre `2d9733f`: **808 passed**; `sqlmigrate clases 0032` solo crea la tabla `clases_repartodecancion`, su índice y sus dos restricciones. Push de cinco commits y `just deploy-production`: el servidor pasó de `aecf5b3` a `2d9733f`, los seis contenedores arrancaron y se aplicó `clases.0032_reparto_de_cancion`. El mismo despliegue se llevó las fases 117 y 118. C857 sigue abierto: hace falta una foto nueva hecha desde la app.
+
+## Fase 120 — El informe del alumno enseña la nota que pone Jesús, no la media (2026-11-30) · CONSTRUIDA Y VISTA EN CHROME CON EL PAQUETE REAL Y ALUMNOS INVENTADOS; SIN PUSH NI DESPLIEGUE; FALTA VERLA EN PRODUCCIÓN (C865)
+
+**Goal (literal de Jesús, 2026-11-30):** «Quiero que desarrolles el informe de cada alumno en apps.iesmartinabescos.es para que muestre la nota que pongo yo en observaciones como nota total, no la media. La columna es "nota media". No quiero que la muestres en el informe.»
+
+**Qué hay.** En el Registro, cada alumno tiene dos cosas al final de la fila: la columna NOTA, que es la media calculada (LOMLOE o media simple, según el conmutador), y la columna «Obs.», un desplegable donde Jesús pone la calificación a mano (`NotaManual`: IN, SU, BI, NT, SB). El informe (`Informes.jsx`) pone la media como «Nota Final», la repite en «Progresión por evaluación» y en el párrafo de observaciones («con una puntuación de X sobre 10»), y deja la nota de Jesús en una línea en cursiva al final.
+
+**Lectura del encargo.** «La nota que pongo yo en observaciones» es la del desplegable «Obs.». «La columna "nota media"» es la columna NOTA del Registro. Comprobado en producción (solo lectura, solo nombres de columna y recuentos): ningún instrumento se llama «nota media» en los siete grupos, y 1-G-BIL tiene las 18 notas manuales de la 1.ª evaluación puestas.
+
+**Decisiones.**
+- Si un alumno no tiene nota manual, el informe dice «Sin nota»; no cae a la media. Es lo que pide «no quiero que la muestres».
+- Las competencias (radar y casillas por criterio) y el registro detallado se quedan: son notas por apartado, no la media total.
+- El Registro y la pestaña Final no cambian.
+
+### Claims
+
+- [x] **C860** — La tarjeta «Nota Final» del informe enseña la calificación manual del trimestre (letra y nombre), y «Sin nota» si no la hay. *Falsador: Chrome en local, un alumno con nota manual y otro sin ella.* **Evidencia:** Chrome, arnés local: Ana (media 3.2, manual NT) enseña «NT · Notable»; Carla (media 9.4, manual IN) enseña «IN · Insuficiente»; Bruno (media 6.7, sin manual) enseña «— · Sin nota». Capturas vistas.
+- [x] **C861** — La media calculada no aparece en ningún sitio del informe: ni en la tarjeta, ni en «Progresión por evaluación», ni en el texto de observaciones, con el conmutador en LOMLOE o en media simple. *Falsador: test de `informe.js` que, para toda combinación de nota manual × medias, comprueba que la salida no depende de las medias; y en Chrome, buscar la cifra de la columna NOTA en el texto del informe.* **Evidencia:** `bun test`: 29 pass (6 nuevos en `informe.test.js`; el de las medias recorre las 6 opciones de nota manual × 4 juegos de medias). En Chrome, el texto del informe de los tres alumnos no contiene ninguna de sus medias (3.2, 4.1, 6.7, 6.9, 9.4, 9.1, 6.6, 6.4) ni «sobre 10». `Informes.jsx` ya no recibe `modo` ni importa `notaDe`.
+- [x] **C862** — «Progresión por evaluación» enseña la nota manual de cada evaluación; una evaluación con notas y sin calificación manual dice «Sin calificar». *Falsador: Chrome en local.* **Evidencia:** Ana: «1a Eval Notable (NT) · 2a Eval Sin calificar · 3a Eval Sin datos»; Carla, con nota manual en una 2.ª evaluación sin notas: «Sobresaliente (SB)».
+- [x] **C863** — El texto de observaciones sale de la nota manual (IN: dificultades; SB: dominio excelente; el resto: progreso adecuado) y ya no lleva puntuación sobre 10. *Falsador: test de `informe.js` y Chrome.* **Evidencia:** test «la frase depende de la letra»; en Chrome, Carla (IN, media 9.4) lee «presenta dificultades…» y Ana (NT, media 3.2) «progreso adecuado…»; Bruno, «todavía no tiene calificación».
+- [x] **C864** — El paquete `registro.js` está reconstruido y su huella al día. *Falsador: `test_el_bundle_esta_y_esta_al_dia`.* **Evidencia:** las seis pruebas de `test_bundle.py` pasan, llamadas una a una con Python (sin pytest: Docker no arrancó).
+- [ ] **C865** — En producción, el informe de un alumno real enseña su nota manual y no su media. *Falsador: Chrome con la sesión de Jesús tras desplegar, solo lectura.* **[DEFERRED-VERIFY]** Espera al «despliega».
+
+### Anti-claims
+
+- El Registro sigue enseñando la columna NOTA y el conmutador; la pestaña Final, igual que estaba.
+- Ninguna nota se escribe ni se cambia: la fase solo toca lo que se pinta.
+- Nada se empuja ni se despliega sin el «despliega» de Jesús.
+
+### Log
+
+- **2026-11-30 — Construida.** `informe.js` (nuevo, con su test): `notaDelInforme` y `progresionDelInforme` solo leen `manual` y `con_datos`. `Informes.jsx` pinta de ahí la tarjeta, la progresión y el párrafo; la línea «Calificación puesta por el profesor» desaparece porque esa nota es ahora la del informe, y el motivo, si lo hay, queda en cursiva debajo. `App.jsx` deja de pasarle `modo`. Paquete reconstruido. Sin migración ni cambios en el servidor.
+- **Docker Desktop no arrancó** (se lanza y no queda ningún proceso), así que no hubo app en local ni suite de pytest. Se comprobó con un arnés: un servidor de Bun en `127.0.0.1` que sirve el `registro.js` y el CSS del repo con un `estado` y una `asistencia` inventados, y rechaza todo lo que no sea GET. Lo que no cubre: el Registro y la pestaña Final con el paquete nuevo (su código no se ha tocado: el diff es `Informes.jsx`, una línea de `App.jsx` y los dos ficheros nuevos).
+- **Lectura de producción, solo nombres de columna y recuentos:** ningún instrumento se llama «nota media»; en 1-G-BIL, 18 de 18 notas manuales puestas en la 1.ª evaluación y ningún motivo escrito.
