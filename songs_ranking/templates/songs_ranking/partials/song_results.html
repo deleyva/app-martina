@@ -18,15 +18,8 @@
            hx-target="#user-proposals-list"
            hx-swap="beforeend"
            hx-on::after-request="
-             if(event.detail.successful) {
-               const counterElem = document.getElementById('proposal-counter');
-               counterElem.textContent = parseInt(counterElem.textContent) + 1;
-               // Ocultar el mensaje de 'no hay propuestas' si existe
-               const noProposalsMsg = document.getElementById('no-proposals-message');
-               if (noProposalsMsg) {
-                 noProposalsMsg.style.display = 'none';
-               }
-             } else {
+             // Las cuentas las manda el servidor (evento updateProposalCounter).
+             if (!event.detail.successful) {
                alert(event.detail.xhr.responseText);
              }
            "

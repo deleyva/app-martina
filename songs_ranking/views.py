@@ -17,6 +17,21 @@ from .models import Survey, Song, SongProposal, Vote
 from .spotify_client import SpotifyClient
 
 
+def proposal_counter_trigger(response, survey, user):
+    """Las cuentas de la pantalla de propuestas, en un evento de HTMX.
+
+    Las manda el servidor al añadir y al quitar, para que «Your Proposals» y
+    «Total Proposals» digan siempre lo que hay en la base (fase 121).
+    """
+    response['HX-Trigger'] = json.dumps({
+        'updateProposalCounter': {
+            'mine': SongProposal.objects.filter(survey=survey, participant=user).count(),
+            'total': SongProposal.objects.filter(survey=survey).count(),
+        }
+    })
+    return response
+
+
 def survey_or_404(request, pk):
     """La encuesta, o 404 si está oculta y quien la pide no la administra."""
     survey = get_object_or_404(Survey, pk=pk)
@@ -269,7 +284,8 @@ class AddProposalView(LoginRequiredMixin, View):
             return HttpResponse("Ya has propuesto esta canción", status=400)
         
         # Render the new proposal item for the list
-        return render(request, 'songs_ranking/partials/proposal_item.html', {'proposal': proposal})
+        response = render(request, 'songs_ranking/partials/proposal_item.html', {'proposal': proposal})
+        return proposal_counter_trigger(response, survey, request.user)
 
 @method_decorator(require_POST, name='post')
 class RemoveProposalView(LoginRequiredMixin, View):
@@ -294,14 +310,7 @@ class RemoveProposalView(LoginRequiredMixin, View):
 
         # Respuesta vacía: HTMX cambia la tarjeta por nada. Las cuentas viajan en
         # un evento, porque el botón que hizo la petición desaparece con la tarjeta.
-        response = HttpResponse("")
-        response['HX-Trigger'] = json.dumps({
-            'updateProposalCounter': {
-                'mine': SongProposal.objects.filter(survey=survey, participant=request.user).count(),
-                'total': SongProposal.objects.filter(survey=survey).count(),
-            }
-        })
-        return response
+        return proposal_counter_trigger(HttpResponse(""), survey, request.user)
 
 
 @method_decorator(require_POST, name='post')

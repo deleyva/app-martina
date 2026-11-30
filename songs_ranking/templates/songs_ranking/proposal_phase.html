@@ -116,10 +116,14 @@
 {% block inline_javascript %}
 {{ block.super }}
 <script>
-  // Al quitar una propuesta, el servidor manda las cuentas nuevas (fase 121).
+  // Al añadir o quitar una propuesta, el servidor manda las cuentas nuevas (fase 121).
   document.body.addEventListener('updateProposalCounter', function (evt) {
     document.getElementById('proposal-counter').textContent = evt.detail.mine;
     document.getElementById('all-proposals-counter').textContent = evt.detail.total;
+    const noProposalsMsg = document.getElementById('no-proposals-message');
+    if (noProposalsMsg) {
+      noProposalsMsg.style.display = evt.detail.mine > 0 ? 'none' : '';
+    }
   });
   // Si no se pudo quitar, se dice por qué.
   document.body.addEventListener('htmx:responseError', function (evt) {

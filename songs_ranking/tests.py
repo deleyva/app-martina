@@ -85,6 +85,30 @@ def test_quitar_una_propuesta_propia_en_fase_de_propuestas(client, profe, alumna
     assert not SongProposal.objects.filter(pk=propuesta.pk).exists()
 
 
+def cuentas(respuesta):
+    return json.loads(respuesta["HX-Trigger"])["updateProposalCounter"]
+
+
+def test_anadir_y_quitar_mandan_las_dos_cuentas(client, profe, alumna, otro):
+    """«Total Proposals» cuenta las de todos: al añadir y al quitar tiene que
+    cambiar, y no puede confundirse con las tuyas."""
+    survey = encuesta(profe)
+    SongProposal.objects.create(survey=survey, song=cancion(1), participant=otro)
+    SongProposal.objects.create(survey=survey, song=cancion(2), participant=otro)
+    client.force_login(alumna)
+    anadir = reverse("songs_ranking:add_proposal", args=[survey.pk])
+
+    respuesta = client.post(anadir, {"spotify_id": "sp50", "name": "Una", "artist": "Alguien"})
+    assert respuesta.status_code == 200
+    assert cuentas(respuesta) == {"mine": 1, "total": 3}
+
+    respuesta = client.post(anadir, {"spotify_id": "sp51", "name": "Otra", "artist": "Alguien"})
+    assert cuentas(respuesta) == {"mine": 2, "total": 4}
+
+    propuesta = SongProposal.objects.get(survey=survey, participant=alumna, song__spotify_id="sp50")
+    assert cuentas(quitar(client, survey, propuesta)) == {"mine": 1, "total": 3}
+
+
 def test_tras_quitarla_se_puede_proponer_otra(client, profe, alumna):
     survey = encuesta(profe)
     propuestas = [
