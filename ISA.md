@@ -7651,7 +7651,7 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 ### Log
 
 
-## Fase 128 — Canciones: ver lo propuesto, quién lo propuso y, en votación, el ranking con quién vota (2026-11-30) · CONSTRUIDA Y COMPROBADA EN LOCAL; COMMIT LOCAL SIN PUSH, PENDIENTE DEL «DESPLIEGA»
+## Fase 128 — Canciones: ver lo propuesto, quién lo propuso y, en votación, el ranking con quién vota (2026-11-30) · DESPLEGADA EL 2026-11-30 (`2f7a825`, junto con la fase 127, que aplicó `musica.0017_fase_127`) Y COMPROBADA EN PRODUCCIÓN
 
 **Goal (literal de Jesús, 2026-11-30):** «en https://apps.iesmartinabescos.es/songs/6/ Querría poder ver las canciones que se han propuesto hasta ahora, quién las ha propuesto y si ya hemos pasado la fase de votación, las canciones ordenadas por mayor número de votos y quién las está votando».
 
@@ -7690,6 +7690,7 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 - 2026-11-30 · **Sin segunda mirada de fuera (Forge/Grok).** El cambio es de lectura y la puerta es `can_be_managed_by`, la misma que ya decide quién cambia de fase; la cubren el test de los que no gestionan en las cuatro fases y la mutación del contador de consultas.
 - 2026-11-30 · **Datos de prueba en local, borrados:** la encuesta 9 «Prueba fase 128 (local)» y la sesión que creé para el creador (la cookie se puso y se quitó en Chrome). El CSS local se recompiló con `bunx @tailwindcss/cli`; en producción lo compila la imagen.
 - 2026-11-30 · **Commit local, sin push.** Sin migraciones. La sección de esta fase entró primero, aún sin cerrar, en `d1ca214` de la otra sesión (fase 127), que también está sin empujar.
+- 2026-11-30 · **Desplegada con el «despliega» de Jesús.** Antes, la suite entera en local: 2374 passed y los mismos 5 fallos que ya estaban (`cms` ×2, `incidencias` ×3; ver fase 125). Push de los 4 commits (`d1ca214`, `2fff9d9`, `2f7a825` y el anterior), `just deploy-production` con salida `exit=0`, el servidor en `2f7a825` y una migración aplicada: `musica.0017_fase_127` (de la fase 127: dos campos nuevos en `LetraConAcordes`, solo añade). En producción, en el Chrome de Jesús, `/songs/6/` enseña «Canciones propuestas», 26 canciones de 9 personas, cada una con «Propuesta por», y los botones de siempre arriba; captura vista. Falta ver el ranking con votos de verdad cuando la encuesta 6 entre en votación (el 4-dic o al pulsar «Avanzar»).
 
 ### Log de la fase 127 (lo escribió otra sesión al final del fichero y cayó aquí; es de la fase 127, no de la 128)
 
