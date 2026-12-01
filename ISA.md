@@ -7703,3 +7703,38 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 - **Sin segunda mirada de fuera (Forge/Grok)**: el cambio es aditivo, solo lo guarda el profesorado y lo cubren las propiedades, las mutaciones y el recorrido en Chrome.
 - **Datos de prueba en local, borrados:** `profe127@example.test`, `alumna127@example.test`, sus dos sesiones y el grupo `PRUEBA-127`. La variante de «Al cantar» quedó borrada con «Volver al automático». La copia de las letras del scratchpad, borrada.
 - **Commit local, sin push.** Lleva la migración aditiva `musica.0017_fase_127`, que se aplica con el próximo «despliega».
+
+## Fase 129 — Canciones: la lista de lo propuesto también en la pantalla de proponer, y al día sola (2026-12-01) · CONSTRUIDA Y COMPROBADA EN LOCAL; COMMIT LOCAL SIN PUSH, PENDIENTE DEL «DESPLIEGA»
+
+**Goal (literal de Jesús, 2026-12-01):** «En la fase de propuestas, también quiero ir viendo, como administrador, las canciones propuestas hasta el momento y quién lo ha propuesto.»
+
+**Vision.** La fase 128 puso la lista en la página de la encuesta (`/songs/<id>/`), pero durante las propuestas Jesús está en la pantalla de proponer (`/songs/<id>/proposal/`), que solo enseña sus tres canciones y el total. Ahora esa pantalla, para quien gestiona la encuesta, lleva debajo la misma lista de canciones con quién propuso cada una, y la lista se pone al día sola: al añadir o quitar una propuesta propia y cada 30 segundos, para ir viendo lo que llega sin recargar.
+
+**Reproducido antes de tocar (2026-12-01, Chrome de Jesús, producción).** `/songs/6/` ya enseña la lista (35 canciones; 36 propuestas, una canción la proponen dos). `/songs/6/proposal/` no: encabezados «Search for Songs» y «Your Proposals (3/3)», y «Total Proposals 36».
+
+### Claims
+
+- [x] **C935** — En `/songs/<id>/proposal/`, quien gestiona la encuesta ve la lista de canciones propuestas con quién propuso cada una (la misma de la fase 128, sin votos). *Falsador: pytest.* **Evidencia:** `test_quien_gestiona_ve_la_lista_en_la_pantalla_de_proponer` en verde; en Chrome local, encuesta de prueba en propuestas: «Canciones propuestas», 4 filas con «Propuesta por», debajo de la búsqueda y de «Your Proposals».
+- [x] **C936** — Nadie más la ve en esa pantalla: un alumno que propone ve su página como antes, sin nombres ajenos. *Falsador: pytest.* **Evidencia:** `test_un_alumno_no_ve_la_lista_en_la_pantalla_de_proponer` en verde, y en rojo al quitar a propósito la comprobación de quien gestiona.
+- [x] **C937** — La lista se pone al día sola: una ruta nueva devuelve solo la lista, que se pide al añadir o quitar una propuesta y cada 30 segundos. La ruta da 404 a quien no gestiona la encuesta y lleva al login sin sesión. *Falsador: pytest de la ruta; Chrome local, añadir una propuesta de otra persona por la base y ver que aparece sin recargar.* **Evidencia:** `test_la_ruta_de_la_lista_solo_para_quien_gestiona` (4 fases: sin sesión 302 al login, alumna y otro profesor 404, quien gestiona 200 con solo la lista) y `test_la_lista_refrescada_trae_lo_que_acaba_de_llegar`, en verde; la ruta en rojo sin su comprobación. En Chrome local, sin recargar (una marca en `window` sobrevive): con el aviso `updateProposalCounter` la lista pasó de 4 a 5 al momento, y con una sexta propuesta metida por la base, sin ningún aviso, a los 33 s había 6.
+- [x] **C938** — La página de la encuesta sigue enseñando lo mismo que en la fase 128 (la lista sale del mismo trozo de plantilla). *Falsador: los tests de la fase 128 en verde.* **Evidencia:** en verde; en Chrome local, `/songs/5/` sigue con «Ranking de votos», 29 filas, puestos 1, 2, 2, 4 y 36 votos sumados.
+- [x] **C939** — Entrega: pytest de `songs_ranking` en verde; en Chrome local, captura vista de la pantalla de proponer con la lista. *Falsador: pytest y captura.* **Evidencia:** `pytest songs_ranking/tests.py` → 53 passed; capturas vistas de la pantalla de proponer con 4 y con 6 canciones.
+
+### Anti-claims
+
+- El alumnado no ve quién propone (ni en la lista ni por la ruta nueva).
+- La búsqueda, «Your Proposals» y los botones de quitar siguen igual.
+- Sin migraciones.
+- Nada se empuja ni se despliega sin el «despliega» de Jesús.
+
+### Fuera de alcance
+
+- La pantalla de votar.
+
+### Log
+
+- 2026-12-01 · La lista sale de un solo trozo de plantilla (`partials/canciones_de_la_encuesta.html`), que usan la página de la encuesta, la pantalla de proponer y la ruta que la refresca; así no pueden divergir.
+- 2026-12-01 · La lista refresca también en la página de la encuesta (cada 30 s), lo que sirve en votación para ir viendo los votos. Solo la pide quien gestiona: al alumnado no se le pinta.
+- 2026-12-01 · **Sin segunda mirada de fuera (Forge/Grok).** Es de lectura y la puerta es la misma `can_be_managed_by` de la fase 128; la cubren los tests de alumna, otro profesor y sin sesión, y las dos mutaciones de la puerta.
+- 2026-12-01 · **Datos de prueba en local, borrados:** la encuesta 10 «Prueba fase 129 (local)» y la sesión del creador (cookie puesta y quitada en Chrome).
+- 2026-12-01 · **Commit local, sin push.** Sin migraciones. Falta el «despliega» de Jesús; la fase de propuestas de la encuesta 6 acaba el 2-dic a las 23:59.

@@ -110,6 +110,13 @@
       </div>
     </div>
   </div>
+
+  {% if canciones is not None %}
+    {# Fase 129: quien gestiona la encuesta va viendo lo que se propone. #}
+    <div class="mt-8">
+      {% include "songs_ranking/partials/canciones_de_la_encuesta.html" %}
+    </div>
+  {% endif %}
 </div>
 {% endblock content %}
 

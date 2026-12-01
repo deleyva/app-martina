@@ -9,6 +9,7 @@ urlpatterns = [
     path('create/', views.CreateSurveyView.as_view(), name='create_survey'),
     path('<int:pk>/', views.SurveyDetailView.as_view(), name='survey_detail'),
     path('<int:pk>/proposal/', views.ProposalPhaseView.as_view(), name='proposal_phase'),
+    path('<int:pk>/canciones/', views.CancionesDeLaEncuestaView.as_view(), name='canciones_de_la_encuesta'),
     path('<int:pk>/proposal/add/', views.AddProposalView.as_view(), name='add_proposal'),
     path('<int:pk>/proposal/remove/', views.RemoveProposalView.as_view(), name='remove_proposal'),
     path('<int:pk>/toggle-hidden/', views.ToggleHiddenView.as_view(), name='toggle_hidden'),

@@ -531,3 +531,86 @@ def test_nombre_de_una_persona(name, first_name, last_name, sale):
 
     usuario = UserFactory(name=name, first_name=first_name, last_name=last_name, email="correo@example.com")
     assert nombre_de(usuario) == sale
+
+
+# --- La lista en la pantalla de proponer, y al día sola (fase 129) ----------
+
+
+def pantalla_de_proponer(client, survey):
+    return client.get(reverse("songs_ranking:proposal_phase", args=[survey.pk]))
+
+
+def lista(client, survey):
+    return client.get(reverse("songs_ranking:canciones_de_la_encuesta", args=[survey.pk]))
+
+
+def test_quien_gestiona_ve_la_lista_en_la_pantalla_de_proponer(client, profe):
+    survey = encuesta(profe, "proposal")
+    SongProposal.objects.create(survey=survey, song=cancion(1), participant=UserFactory(name="Ana Pérez"))
+    SongProposal.objects.create(survey=survey, song=cancion(2), participant=profe)
+    client.force_login(profe)
+
+    respuesta = pantalla_de_proponer(client, survey)
+
+    assert respuesta.status_code == 200
+    assert [f["song"].name for f in respuesta.context["canciones"]] == ["Canción 1", "Canción 2"]
+    html = respuesta.content.decode()
+    assert 'id="canciones-de-la-encuesta"' in html
+    assert "Ana Pérez" in html
+    # Se refresca sola: al añadir o quitar una propuesta y cada 30 segundos.
+    assert reverse("songs_ranking:canciones_de_la_encuesta", args=[survey.pk]) in html
+    assert 'hx-trigger="updateProposalCounter from:body, every 30s"' in html
+    assert "Votada por" not in html
+    # Lo de siempre sigue ahí.
+    assert "Search for Songs" in html
+    assert 'id="all-proposals-counter"' in html
+
+
+def test_un_alumno_no_ve_la_lista_en_la_pantalla_de_proponer(client, profe, alumna):
+    survey = encuesta(profe, "proposal")
+    SongProposal.objects.create(survey=survey, song=cancion(1), participant=UserFactory(name="Ana Pérez"))
+    SongProposal.objects.create(survey=survey, song=cancion(2), participant=alumna)
+    client.force_login(alumna)
+
+    respuesta = pantalla_de_proponer(client, survey)
+
+    assert respuesta.status_code == 200
+    html = respuesta.content.decode()
+    assert "Ana Pérez" not in html
+    assert "canciones-de-la-encuesta" not in html
+    assert "canciones" not in respuesta.context
+    assert "Canción 2" in html  # la suya sí, en «Your Proposals»
+
+
+@pytest.mark.parametrize("fase", FASES)
+def test_la_ruta_de_la_lista_solo_para_quien_gestiona(client, profe, alumna, fase):
+    survey = encuesta(profe, fase)
+    SongProposal.objects.create(survey=survey, song=cancion(), participant=UserFactory(name="Ana Pérez"))
+
+    sin_sesion = lista(client, survey)
+    assert sin_sesion.status_code == 302
+    assert "login" in sin_sesion["Location"]
+    for nadie in (alumna, UserFactory()):  # una alumna y un profesor que no la creó
+        client.force_login(nadie)
+        assert lista(client, survey).status_code == 404
+
+    client.force_login(profe)
+    respuesta = lista(client, survey)
+
+    assert respuesta.status_code == 200
+    html = respuesta.content.decode()
+    assert html.lstrip().startswith('<div class="card')  # solo la lista, sin la página
+    assert "<html" not in html
+    assert "Ana Pérez" in html
+
+
+def test_la_lista_refrescada_trae_lo_que_acaba_de_llegar(client, profe):
+    survey = encuesta(profe, "proposal")
+    client.force_login(profe)
+    assert "Todavía no hay canciones propuestas" in lista(client, survey).content.decode()
+
+    SongProposal.objects.create(survey=survey, song=cancion(), participant=UserFactory(name="Recién Llegada"))
+
+    html = " ".join(lista(client, survey).content.decode().split())
+    assert "Recién Llegada" in html
+    assert "1 canción · 1 persona ha propuesto" in html

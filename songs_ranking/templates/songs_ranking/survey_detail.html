@@ -110,48 +110,7 @@
   </div>
 
   {% if canciones is not None %}
-  {# Fase 128: solo para quien gestiona la encuesta (creador o superusuario). #}
-  <div class="card bg-base-200 shadow-lg mb-8" id="canciones-de-la-encuesta">
-    <div class="card-body">
-      <div class="flex flex-wrap justify-between items-baseline gap-2">
-        <h2 class="card-title text-xl">{% if con_votos %}Ranking de votos{% else %}Canciones propuestas{% endif %}</h2>
-        <p class="text-sm text-base-content/70">
-          {{ canciones|length }} canci{{ canciones|length|pluralize:"ón,ones" }}
-          · {{ unique_participants_count }} persona{{ unique_participants_count|pluralize }} {{ unique_participants_count|pluralize:"ha,han" }} propuesto
-          {% if con_votos %}· {{ personas_que_votan }} persona{{ personas_que_votan|pluralize }} {{ personas_que_votan|pluralize:"ha,han" }} votado{% endif %}
-        </p>
-      </div>
-      <p class="text-xs text-base-content/60">Solo lo ves tú, porque gestionas la encuesta: el alumnado no ve quién propone ni quién vota.</p>
-
-      {% if canciones %}
-        <ol class="mt-4 space-y-3">
-          {% for fila in canciones %}
-            <li class="flex items-start gap-3 bg-base-100 rounded-lg p-3">
-              {% if con_votos %}
-                <div class="w-8 flex-none text-center text-lg font-bold {% if fila.puesto == 1 and fila.votan %}text-warning{% endif %}">{{ fila.puesto }}</div>
-              {% endif %}
-              {% if fila.song.image_url %}
-                <img src="{{ fila.song.image_url }}" alt="" class="w-12 h-12 flex-none rounded object-cover">
-              {% endif %}
-              <div class="min-w-0 flex-1">
-                <p class="font-medium">{{ fila.song.name }}</p>
-                <p class="text-sm text-base-content/70">{{ fila.song.artist }}</p>
-                <p class="text-sm mt-1"><span class="text-base-content/60">Propuesta por</span> {{ fila.proponen|join:", " }}</p>
-                {% if con_votos %}
-                  <p class="text-sm"><span class="text-base-content/60">Votada por</span> {% if fila.votan %}{{ fila.votan|join:", " }}{% else %}nadie todavía{% endif %}</p>
-                {% endif %}
-              </div>
-              {% if con_votos %}
-                <div class="badge badge-secondary badge-lg flex-none">{{ fila.votan|length }} voto{{ fila.votan|length|pluralize }}</div>
-              {% endif %}
-            </li>
-          {% endfor %}
-        </ol>
-      {% else %}
-        <p class="mt-4 text-base-content/70">Todavía no hay canciones propuestas.</p>
-      {% endif %}
-    </div>
-  </div>
+    {% include "songs_ranking/partials/canciones_de_la_encuesta.html" %}
   {% endif %}
 
 </div>

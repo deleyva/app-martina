@@ -87,6 +87,26 @@ def canciones_de_la_encuesta(survey, con_votos):
     return filas
 
 
+def contexto_de_canciones(survey):
+    """Lo que necesita `partials/canciones_de_la_encuesta.html` (fases 128 y 129).
+
+    Lo usan la página de la encuesta, la pantalla de proponer y la ruta que
+    refresca la lista, así que las tres enseñan lo mismo.
+    """
+    con_votos = survey.current_phase in ('voting', 'completed')
+    return {
+        'survey': survey,
+        'canciones': canciones_de_la_encuesta(survey, con_votos),
+        'con_votos': con_votos,
+        'personas_que_proponen': (
+            SongProposal.objects.filter(survey=survey).values('participant').distinct().count()
+        ),
+        'personas_que_votan': (
+            Vote.objects.filter(survey=survey).values('voter').distinct().count() if con_votos else 0
+        ),
+    }
+
+
 def survey_or_404(request, pk):
     """La encuesta, o 404 si está oculta y quien la pide no la administra."""
     survey = get_object_or_404(Survey, pk=pk)
@@ -173,13 +193,7 @@ class SurveyDetailView(VisibleSurveyMixin, DetailView):
         # Lo propuesto, quién lo propuso y quién vota: solo para quien gestiona la
         # encuesta, para que el alumnado no vea quién ha votado qué (fase 128).
         if survey.can_be_managed_by(self.request.user):
-            con_votos = survey.current_phase in ('voting', 'completed')
-            context['canciones'] = canciones_de_la_encuesta(survey, con_votos)
-            context['con_votos'] = con_votos
-            context['personas_que_votan'] = (
-                Vote.objects.filter(survey=survey).values('voter').distinct().count()
-                if con_votos else 0
-            )
+            context.update(contexto_de_canciones(survey))
 
         return context
 
@@ -270,8 +284,24 @@ class ProposalPhaseView(LoginRequiredMixin, View):
             'proposal_count': user_proposals.count(),
             'all_proposals_count': all_proposals_count
         }
-        
+
+        # Quien gestiona la encuesta va viendo aquí lo que se propone (fase 129).
+        if survey.can_be_managed_by(request.user):
+            context.update(contexto_de_canciones(survey))
+
         return render(request, self.template_name, context)
+
+
+class CancionesDeLaEncuestaView(LoginRequiredMixin, View):
+    """Solo la lista de lo propuesto, para refrescarla sin recargar (fase 129)."""
+
+    def get(self, request, pk):
+        survey = survey_or_404(request, pk)
+        if not survey.can_be_managed_by(request.user):
+            raise Http404
+        return render(
+            request, 'songs_ranking/partials/canciones_de_la_encuesta.html', contexto_de_canciones(survey)
+        )
 
 @method_decorator(require_POST, name='post')
 class AddProposalView(LoginRequiredMixin, View):
