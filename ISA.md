@@ -7704,7 +7704,7 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 - **Datos de prueba en local, borrados:** `profe127@example.test`, `alumna127@example.test`, sus dos sesiones y el grupo `PRUEBA-127`. La variante de «Al cantar» quedó borrada con «Volver al automático». La copia de las letras del scratchpad, borrada.
 - **Commit local, sin push.** Lleva la migración aditiva `musica.0017_fase_127`, que se aplica con el próximo «despliega».
 
-## Fase 129 — Canciones: la lista de lo propuesto también en la pantalla de proponer, y al día sola (2026-12-01) · CONSTRUIDA Y COMPROBADA EN LOCAL; COMMIT LOCAL SIN PUSH, PENDIENTE DEL «DESPLIEGA»
+## Fase 129 — Canciones: la lista de lo propuesto también en la pantalla de proponer, y al día sola (2026-12-01) · DESPLEGADA EL 2026-12-01 (`c9427bd`, sin migraciones) Y COMPROBADA EN PRODUCCIÓN
 
 **Goal (literal de Jesús, 2026-12-01):** «En la fase de propuestas, también quiero ir viendo, como administrador, las canciones propuestas hasta el momento y quién lo ha propuesto.»
 
@@ -7738,3 +7738,5 @@ Otra sesión tiene la fase 117 a medias en este mismo árbol: esta fase solo toc
 - 2026-12-01 · **Sin segunda mirada de fuera (Forge/Grok).** Es de lectura y la puerta es la misma `can_be_managed_by` de la fase 128; la cubren los tests de alumna, otro profesor y sin sesión, y las dos mutaciones de la puerta.
 - 2026-12-01 · **Datos de prueba en local, borrados:** la encuesta 10 «Prueba fase 129 (local)» y la sesión del creador (cookie puesta y quitada en Chrome).
 - 2026-12-01 · **Commit local, sin push.** Sin migraciones. Falta el «despliega» de Jesús; la fase de propuestas de la encuesta 6 acaba el 2-dic a las 23:59.
+- 2026-12-01 · **Desplegada con el «despliega» de Jesús.** Push de `c9427bd`, `just deploy-production` con `exit=0`, el servidor en `c9427bd` y «No migrations to apply». No volví a pasar la suite entera: el cambio no sale de `songs_ranking` (53 passed) y la suite entera se pasó ayer antes de la fase 128. En el Chrome de Jesús, `/songs/6/proposal/` enseña «Canciones propuestas», 35 canciones de 12 personas, debajo de sus tres propuestas; captura vista. Al lanzar `updateProposalCounter`, el navegador pidió `/songs/6/canciones/` (Resource Timing), la lista se cambió por la nueva y la página siguió siendo la misma; la ruta le da 200.
+- 2026-12-01 · **Sonda equivocada, no código (C937).** Escuché `htmx:afterRequest` en `body` para contar los refrescos y no salió ninguno. HTMX lanza ese evento sobre el elemento que pidió, y con `outerHTML` ese elemento ya no está en la página, así que el evento no llega a `body`. **Criterio ahora:** un refresco se comprueba con las peticiones de red (`performance.getEntriesByType('resource')`) y con que el elemento sea otro.
