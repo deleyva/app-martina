@@ -1,4 +1,4 @@
-MuseScore General recortado — banco de sonidos de las fichas (fases 111 y 114)
+MuseScore General recortado — banco de sonidos de las fichas (fases 111, 114 y 130)
 (MuseScore_General_fichas.sf3)
 
 Origen: MuseScore_General.sf3 v0.2 («MS Basic»), réplica oficial de MuseScore en
@@ -10,14 +10,15 @@ Licencia: MIT (LICENSE.md, el MuseScore_General_License.md original, tal cual).
 Esa licencia pide llevar sus avisos de copyright en cualquier obra derivada, y
 este banco lo es: por eso va LICENSE.md a su lado.
 
-Qué lleva (5.048.054 bytes, 62 muestras, todas en Vorbis como en el original):
+Qué lleva (5.491.324 bytes, 72 muestras, todas en Vorbis como en el original):
 - Tine Electric Piano (4), Flute (73) y Square Lead (80): de fa3 a la5, el
   registro de los dictados de clase.
-- Grand Piano (0): de fa2 a do6. Es el REGISTRO de los patrones de piano
+- Grand Piano (0): de fa2 a do7. Es el REGISTRO de los patrones de piano
   (static/js/src/patron_piano.js, fase 114): la mano izquierda toca de fa2 a
   mi3, y con el piano recortado a fa3 esas notas salían todas de la muestra de
   mi3 bajada hasta once semitonos. Ahora cada tecla suena con una muestra a un
-  semitono como mucho de la suya.
+  semitono como mucho de la suya. En la fase 130 subió de do6 a do7, por las
+  escalas de dos octavas (5.048.054 → 5.491.324 bytes).
 - De los cuatro, solo la capa de intensidad que usa el reproductor
   (VEL_MELODIA de static/js/src/dictado.js, 60-105). Las zonas de los extremos
   se estiran a las 128 teclas: fuera de su registro suena la muestra más
@@ -36,7 +37,7 @@ Cómo se rehace (spessasynth_core de node_modules; no recomprime nada):
 Hay que rehacerlo si cambian TIMBRES, CLAQUETA o VEL_MELODIA en dictado.js, o
 el REGISTRO de patron_piano.js. Los tests lo vigilan: dictado.test.js, que
 cada timbre suena en todas las teclas y en todo el rango de intensidad y que
-el banco no pasa de 5,2 MB; patron_piano.test.js, que el piano tiene muestra
+el banco no pasa de 5,6 MB; patron_piano.test.js, que el piano tiene muestra
 propia en todo el registro de los patrones.
 
 Lo usan las fichas (musica/partials/ficha.html, data-banco-midi): los dictados

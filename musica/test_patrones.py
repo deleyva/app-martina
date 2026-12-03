@@ -10,7 +10,7 @@ Fija:
   tríada de la escala de su tonalidad se rechaza diciendo cuál y por qué.
 - El catálogo de patrones es un solo fichero para el servidor y para el
   navegador, y el bundle lo lleva dentro.
-- Un patrón guarda cuatro datos y ninguna nota. Solo quien puede editar la
+- Un patrón guarda unos pocos datos (cinco desde la fase 130) y ninguna nota. Solo quien puede editar la
   página lo añade o lo cambia, y cada cambio deja una revisión.
 - Lo que no vale no se guarda a medias, y la ficha vuelve con el motivo.
 - En la página, en clase y en las listas es un patrón de piano, no un ejercicio
@@ -45,7 +45,7 @@ RAIZ = Path(patrones.__file__).resolve().parents[2]
 FUENTE_JS = RAIZ / "martina_bescos_app/static/js/src/patron_piano.js"
 BUNDLE_JS = RAIZ / "martina_bescos_app/static/js/patron_piano.js"
 
-PATRON = {"titulo": "", "progresion": "I V V I", "patron": "bajo-acorde", "tonalidad": "C", "tempo": 80}
+PATRON = {"titulo": "", "progresion": "I V V I", "patron": "bajo-acorde", "tonalidad": "C", "tempo": 80, "por_linea": 0}
 
 
 class ProgresionTest(SimpleTestCase):
@@ -110,12 +110,12 @@ class ProgresionTest(SimpleTestCase):
         valor = patrones.valor_de_patron({"progresion": "1 5 5 1", "patron": "alberti", "tonalidad": "G", "tempo": "96"})
         self.assertEqual(
             valor,
-            {"titulo": "", "progresion": "I V V I", "patron": "alberti", "tonalidad": "G", "tempo": 96},
+            {"titulo": "", "progresion": "I V V I", "patron": "alberti", "tonalidad": "G", "tempo": 96, "por_linea": 0},
         )
         # Sin nada, lo de partida: I–V en do, el patrón más fácil.
         self.assertEqual(
             patrones.valor_de_patron({}),
-            {"titulo": "", "progresion": "I V V I", "patron": "redondas", "tonalidad": "C", "tempo": 80},
+            {"titulo": "", "progresion": "I V V I", "patron": "redondas", "tonalidad": "C", "tempo": 80, "por_linea": 0},
         )
         # El tempo se acota; lo ilegible se queda como estaba.
         self.assertEqual(patrones.valor_de_patron({"tempo": "5"})["tempo"], 40)
@@ -124,7 +124,7 @@ class ProgresionTest(SimpleTestCase):
         self.assertEqual(len(patrones.valor_de_patron({"titulo": "x" * 300})["titulo"]), 120)
 
     def test_al_editar_lo_que_no_viaja_se_queda_como_estaba(self):
-        anterior = {"titulo": "Balada", "progresion": "I vi IV V", "patron": "negras", "tonalidad": "F", "tempo": 66}
+        anterior = {"titulo": "Balada", "progresion": "I vi IV V", "patron": "negras", "tonalidad": "F", "tempo": 66, "por_linea": 0}
         self.assertEqual(patrones.valor_de_patron({}, anterior), anterior)
         self.assertEqual(patrones.valor_de_patron({"tonalidad": "D"}, anterior)["tonalidad"], "D")
         self.assertEqual(patrones.valor_de_patron({"tonalidad": "D"}, anterior)["progresion"], "I vi IV V")
@@ -148,7 +148,7 @@ class ProgresionTest(SimpleTestCase):
     def test_lo_que_va_al_navegador_son_grados(self):
         self.assertEqual(
             patrones.para_el_navegador({**PATRON, "tonalidad": "Bb", "tempo": 72}),
-            {"grados": [1, 5, 5, 1], "patron": "bajo-acorde", "tonalidad": "Bb", "tempo": 72},
+            {"grados": [1, 5, 5, 1], "patron": "bajo-acorde", "tonalidad": "Bb", "tempo": 72, "porLinea": 0},
         )
         # Una progresión guardada que ya no se entiende no revienta la página.
         self.assertEqual(patrones.para_el_navegador({**PATRON, "progresion": "I V7"})["grados"], [])
@@ -162,7 +162,7 @@ class ProgresionTest(SimpleTestCase):
         self.assertEqual((migracion.operations[0].model_name, migracion.operations[0].name), ("dictadopage", "content"))
 
 
-LEVITATING = {"titulo": "Levitating", "progresion": "i v iv i", "patron": "negras", "tonalidad": "Bm", "tempo": 103}
+LEVITATING = {"titulo": "Levitating", "progresion": "i v iv i", "patron": "negras", "tonalidad": "Bm", "tempo": 103, "por_linea": 0}
 
 
 class ModoMenorTest(SimpleTestCase):
@@ -176,7 +176,7 @@ class ModoMenorTest(SimpleTestCase):
             valor = patrones.valor_de_patron({"progresion": texto, "patron": "negras", "tonalidad": "Bm", "tempo": "103"})
             self.assertEqual(
                 valor,
-                {"titulo": "", "progresion": "i v iv i", "patron": "negras", "tonalidad": "Bm", "tempo": 103},
+                {"titulo": "", "progresion": "i v iv i", "patron": "negras", "tonalidad": "Bm", "tempo": 103, "por_linea": 0},
                 texto,
             )
         self.assertEqual(patrones.escribir_progresion([1, 5, 4, 1], modo="menor"), "i v iv i")
@@ -267,7 +267,7 @@ class ModoMenorTest(SimpleTestCase):
     # --- C833: cambiar de modo sin tocar la progresión conserva los grados ---
 
     def test_pasar_de_mayor_a_menor_sin_tocar_la_progresion_conserva_los_grados(self):
-        anterior = {"titulo": "Balada", "progresion": "I vi IV V", "patron": "negras", "tonalidad": "F", "tempo": 66}
+        anterior = {"titulo": "Balada", "progresion": "I vi IV V", "patron": "negras", "tonalidad": "F", "tempo": 66, "por_linea": 0}
         # El formulario del editor manda la progresión tal cual estaba, con la tonalidad nueva…
         valor = patrones.valor_de_patron({"progresion": "I vi IV V", "tonalidad": "Dm"}, anterior)
         self.assertEqual((valor["progresion"], valor["tonalidad"]), ("i VI iv v", "Dm"))
@@ -285,7 +285,7 @@ class ModoMenorTest(SimpleTestCase):
     def test_lo_que_va_al_navegador_y_a_los_rotulos_en_una_menor(self):
         self.assertEqual(
             patrones.para_el_navegador(LEVITATING),
-            {"grados": [1, 5, 4, 1], "patron": "negras", "tonalidad": "Bm", "tempo": 103},
+            {"grados": [1, 5, 4, 1], "patron": "negras", "tonalidad": "Bm", "tempo": 103, "porLinea": 0},
         )
         self.assertEqual(patrones.grados_de(LEVITATING), [1, 5, 4, 1])
         self.assertEqual(patrones.progresion_legible(LEVITATING), "i – v – iv – i")
@@ -366,7 +366,7 @@ class FichaDePianoTest(TestCase):
         self.assertEqual([b.block_type for b in ficha.content], ["patron_piano"])
         self.assertEqual(
             dict(ficha.content[0].value),
-            {"titulo": "", "progresion": "I V V I", "patron": "bajo-acorde", "tonalidad": "G", "tempo": 80},
+            {"titulo": "", "progresion": "I V V I", "patron": "bajo-acorde", "tonalidad": "G", "tempo": 80, "por_linea": 0},
         )
         self.assertFalse(ficha.es_antigua)
         self.assertEqual([n for _, n in ficha.ejercicios()], [1])
@@ -405,7 +405,7 @@ class FichaDePianoTest(TestCase):
         self.assertEqual(ficha.content[0].block_type, "patron_piano")
         self.assertEqual(
             dict(ficha.content[0].value),
-            {"titulo": "Balada", "progresion": "I vi IV V", "patron": "alberti", "tonalidad": "F", "tempo": 66},
+            {"titulo": "Balada", "progresion": "I vi IV V", "patron": "alberti", "tonalidad": "F", "tempo": 66, "por_linea": 0},
         )
 
     # --- C809: lo que no vale no se guarda, y se dice por qué ---
@@ -470,7 +470,7 @@ class FichaDePianoTest(TestCase):
         ficha = self._con_patron(tonalidad="Bb", tempo=72)
         html = self._get(ficha.url, self.profe)
         self.assertIn('data-patron-piano="{&quot;grados&quot;: [1, 5, 5, 1], &quot;patron&quot;: &quot;bajo-acorde&quot;', html)
-        self.assertIn("&quot;tonalidad&quot;: &quot;Bb&quot;, &quot;tempo&quot;: 72}", html)
+        self.assertIn("&quot;tonalidad&quot;: &quot;Bb&quot;, &quot;tempo&quot;: 72, &quot;porLinea&quot;: 0}", html)
         self.assertIn("I – V – V – I · Bajo y acorde", html)
         self.assertIn('<option value="Bb" selected>Si♭ mayor</option>', html)
         self.assertIn("data-pp-partitura", html)
@@ -583,7 +583,7 @@ class FichaDePianoTest(TestCase):
         ficha = DictadoPage.objects.get(pk=ficha.pk)
         self.assertEqual(
             dict(ficha.content[0].value),
-            {"titulo": "", "progresion": "i v iv i", "patron": "negras", "tonalidad": "Bm", "tempo": 80},
+            {"titulo": "", "progresion": "i v iv i", "patron": "negras", "tonalidad": "Bm", "tempo": 80, "por_linea": 0},
         )
         # El V mayor entre minúsculas no se guarda, y se dice por qué.
         r = self.client.post(
@@ -611,16 +611,18 @@ class FichaDePianoTest(TestCase):
 
         html = self._get(menor.url, self.alumna)
         self.assertIn("&quot;grados&quot;: [1, 5, 4, 1]", html)
-        self.assertIn("&quot;tonalidad&quot;: &quot;Bm&quot;, &quot;tempo&quot;: 103}", html)
+        self.assertIn("&quot;tonalidad&quot;: &quot;Bm&quot;, &quot;tempo&quot;: 103, &quot;porLinea&quot;: 0}", html)
         self.assertIn("i – v – iv – i · Acordes a negras", html)
         self.assertIn('<option value="Bm" selected>Si menor</option>', html)
-        self.assertEqual(html.count("<option value="), 12 + 3)  # las doce menores y las tres opciones de «Manos»
+        # Las doce menores, las tres opciones de «Manos» y las tres de «Digitación»
+        # (fase 130; el navegador la esconde si el patrón no la lleva).
+        self.assertEqual(html.count("<option value="), 12 + 3 + 3)
         self.assertIn('<option value="Am" >La menor</option>', html)
         self.assertNotIn("Re mayor", html)
         self.assertNotIn("<optgroup", html)
 
         html = self._get(mayor.url, self.alumna)
-        self.assertEqual(html.count("<option value="), 12 + 3)
+        self.assertEqual(html.count("<option value="), 12 + 3 + 3)  # y las tres de «Digitación» (fase 130)
         self.assertNotIn("menor</option>", html)
         self.client.logout()
 
@@ -641,3 +643,74 @@ class FichaDePianoTest(TestCase):
             patron.describir(),
             ("🎹", "I – V – IV – I en menor · 1 · i – v – iv – i", "Patrón de piano · Acordes a negras"),
         )
+
+
+@override_settings(ALLOWED_HOSTS=["*"])
+class EscalasYCompasesPorLineaTest(TestCase):
+    """Fase 130: los patrones de escalas y los compases por línea."""
+
+    # Los datos y las ayudas de FichaDePianoTest, sin heredar (y repetir) sus tests.
+    setUp = FichaDePianoTest.setUp
+    _ficha = FichaDePianoTest._ficha
+    _con_patron = FichaDePianoTest._con_patron
+    _get = FichaDePianoTest._get
+
+    # --- C940: el catálogo trae los patrones nuevos, y el servidor los ofrece ---
+
+    def test_el_servidor_ofrece_los_dos_patrones_de_escalas(self):
+        claves = [clave for clave, _ in patrones.patrones()]
+        self.assertEqual(claves[-2:], ["escalas-bajan-suben", "escalas-ola"])
+        valor = patrones.valor_de_patron({"progresion": "I V I IV V I", "patron": "escalas-ola", "tonalidad": "Eb"})
+        self.assertEqual(valor["patron"], "escalas-ola")
+        self.assertEqual(patrones.nombre_del_patron("escalas-bajan-suben"), "Escalas de dos octavas: bajan y luego suben")
+
+    # --- C946: los compases por línea se guardan y se validan ---
+
+    def test_los_compases_por_linea_se_guardan_acotados_y_van_al_navegador(self):
+        self.assertEqual(patrones.valor_de_patron({"por_linea": "3"})["por_linea"], 3)
+        self.assertEqual(patrones.valor_de_patron({"por_linea": "9"})["por_linea"], 4)
+        self.assertEqual(patrones.valor_de_patron({"por_linea": "-1"})["por_linea"], 0)
+        # Lo ilegible o lo que no viaja se queda como estaba.
+        self.assertEqual(patrones.valor_de_patron({"por_linea": "muchos"}, {**PATRON, "por_linea": 2})["por_linea"], 2)
+        self.assertEqual(patrones.valor_de_patron({}, {**PATRON, "por_linea": 2})["por_linea"], 2)
+        self.assertEqual(patrones.para_el_navegador({**PATRON, "por_linea": 3})["porLinea"], 3)
+        # Un patrón guardado antes de la fase 130 no lo trae: automático.
+        antiguo = {k: v for k, v in PATRON.items() if k != "por_linea"}
+        self.assertEqual(patrones.para_el_navegador(antiguo)["porLinea"], 0)
+
+    def test_editar_guarda_los_compases_por_linea_y_el_formulario_los_ofrece(self):
+        ficha = self._con_patron()
+        bloque_id = ficha.content[0].id
+        self.client.force_login(self.profe)
+        r = self.client.post(
+            reverse("musica:editar_patron", args=[ficha.pk, bloque_id]),
+            {"progresion": "I V I IV V I", "patron": "escalas-bajan-suben", "tonalidad": "C", "tempo": "80", "por_linea": "3"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(r.status_code, 200)
+        ficha = DictadoPage.objects.get(pk=ficha.pk)
+        self.assertEqual(dict(ficha.content[0].value)["por_linea"], 3)
+        self.assertEqual(dict(ficha.content[0].value)["patron"], "escalas-bajan-suben")
+        html = self._get(ficha.url, self.profe)
+        self.assertIn('name="por_linea"', html)
+        self.assertIn('<option value="3" selected>3</option>', html)
+        self.assertIn("&quot;porLinea&quot;: 3", html)
+        # El mando de la digitación va en la página, escondido: lo enseña el
+        # navegador si el patrón la lleva.
+        self.assertIn("data-pp-digitacion", html)
+        self.assertIn("data-pp-campo-digitacion hidden", html)
+
+    def test_una_ficha_guardada_antes_de_la_fase_130_se_sigue_pintando(self):
+        antiguo = {k: v for k, v in PATRON.items() if k != "por_linea"}
+        ficha = self._ficha("De antes", ("patron_piano", antiguo))
+        html = self._get(ficha.url)
+        self.assertIn("data-patron-piano=", html)
+        self.assertEqual(dict(ficha.content[0].value)["por_linea"], 0)
+
+    # --- C949: la migración solo cambia la definición del contenido ---
+
+    def test_la_migracion_de_la_fase_130_solo_cambia_la_definicion_del_contenido(self):
+        migracion = import_module("musica.migrations.0018_fase_130").Migration
+        self.assertEqual(migracion.dependencies, [("musica", "0017_fase_127")])
+        self.assertEqual([type(o).__name__ for o in migracion.operations], ["AlterField"])
+        self.assertEqual((migracion.operations[0].model_name, migracion.operations[0].name), ("dictadopage", "content"))

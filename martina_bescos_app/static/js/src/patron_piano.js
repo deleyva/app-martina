@@ -1,8 +1,9 @@
 // Fichas (fases 114 y 115): un patrón de acompañamiento de piano sobre una progresión.
 //
-// Lo que se guarda son cuatro datos: la progresión en GRADOS ([1, 5, 5, 1]), el
-// patrón (un identificador del catálogo), la tonalidad y el tempo. De ahí sale
-// todo lo demás, aquí:
+// Lo que se guarda son unos pocos datos: la progresión en GRADOS ([1, 5, 5, 1]),
+// el patrón (un identificador del catálogo), la tonalidad, el tempo y, desde la
+// fase 130, los compases por línea. De ahí sale todo lo demás, aquí (también,
+// en los patrones de escalas, la digitación y la 8va):
 //
 // 1. **Las notas.** La primera tríada va en estado fundamental, con la
 //    fundamental entre do4 y si4; cada acorde siguiente, en la inversión que
@@ -30,10 +31,16 @@ import CATALOGO from "../../../../musica/patrones_piano.json";
 export const TONALIDADES = CATALOGO.tonalidades;
 export const PATRONES = CATALOGO.patrones;
 
-// En corcheas: corchea, negra, negra con puntillo, blanca, blanca con puntillo
-// y redonda. Son las que se escriben con una sola figura.
-export const DURACIONES = [1, 2, 3, 4, 6, 8];
+// En corcheas: semicorchea (fase 130), corchea, negra, negra con puntillo,
+// blanca, blanca con puntillo y redonda. Son las que se escriben con una sola
+// figura.
+export const SEMICORCHEA = 0.5;
+export const DURACIONES = [SEMICORCHEA, 1, 2, 3, 4, 6, 8];
 export const CORCHEAS_POR_COMPAS = 8;
+// Hacia dónde van las escalas de un patrón de figuración (fase 130): «mitad»,
+// la primera mitad de la progresión baja y la segunda sube (como el Czerny
+// Op. 299 nº 1); «alterna», bajan y suben una sí y otra no.
+export const RUMBOS = ["mitad", "alterna"];
 
 const LETRAS = ["C", "D", "E", "F", "G", "A", "B"];
 const SEMITONOS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -58,11 +65,15 @@ const DERECHA = { min: 57, max: 84 };
 // La izquierda: el bajo y su quinta, entre fa2 y mi3 (sin líneas adicionales por
 // debajo del pentagrama de fa), y su tríada sin bajar de fa2.
 const BAJO = { min: 41, max: 52 };
-// Todo lo que puede sonar en un patrón: de fa2 a do6. Lo lee
+// Las escalas de la figuración (fase 130): dos octavas entre la3 y do7. La
+// primera que baja sale de la fundamental más cercana a do6, y la primera que
+// sube, de la más cercana a do4 (de ahí salen las del Czerny).
+export const ESCALAS = { min: 57, max: 96, bajan: 84, suben: 60 };
+// Todo lo que puede sonar en un patrón: de fa2 a do7. Lo lee
 // scripts/recortar_banco.ts para que el banco de las fichas lleve el piano con
 // muestra propia en ese registro entero; si se ensancha aquí, hay que rehacer
 // el banco, y patron_piano.test.js lo dice.
-export const REGISTRO = { min: BAJO.min, max: DERECHA.max };
+export const REGISTRO = { min: BAJO.min, max: Math.max(DERECHA.max, ESCALAS.max) };
 
 export const CANAL_DERECHA = 0;
 export const CANAL_IZQUIERDA = 1;
@@ -195,7 +206,7 @@ export function cifrado(t, grado) {
 
 // Por qué un patrón no se puede escribir, o "" si está bien.
 export function defectoDelPatron(p) {
-  const propios = { derecha: [], izquierda: ["bajo", "quinta"] };
+  const propios = { derecha: ["escala"], izquierda: ["bajo", "quinta"] };
   for (const mano of ["derecha", "izquierda"]) {
     const sucesos = p[mano];
     if (!Array.isArray(sucesos) || !sucesos.length) return `A «${p.id}» le falta la mano ${mano}.`;
@@ -203,12 +214,121 @@ export function defectoDelPatron(p) {
     let suma = 0;
     for (const [que, dur] of sucesos) {
       if (!valen.includes(que)) return `En «${p.id}», la mano ${mano} no sabe tocar «${que}».`;
-      if (!DURACIONES.includes(dur)) return `En «${p.id}», ${dur} corcheas no se escriben con una sola figura.`;
+      if (que === "escala") {
+        if (!RUMBOS.includes(p.escalas)) return `«${p.id}» lleva escalas y no dice hacia dónde van: «escalas» tiene que ser ${RUMBOS.join(" o ")}.`;
+        if (!(dur >= 1 && Number.isInteger(dur / SEMICORCHEA))) return `En «${p.id}», una escala de ${dur} corcheas no son semicorcheas enteras.`;
+      } else if (!DURACIONES.includes(dur)) return `En «${p.id}», ${dur} corcheas no se escriben con una sola figura.`;
       suma += dur;
     }
     if (suma !== CORCHEAS_POR_COMPAS) return `En «${p.id}», la mano ${mano} suma ${suma} corcheas y el compás tiene ${CORCHEAS_POR_COMPAS}.`;
   }
   return "";
+}
+
+// --- La digitación de las escalas (fase 130) -------------------------------------
+
+const NEGRAS = new Set([1, 3, 6, 8, 10]);
+export const esNegra = (n) => NEGRAS.has(((n.midi % 12) + 12) % 12);
+
+// El dedo de la derecha en cada grado de la escala (0 la tónica), subiendo.
+// La mano va en dos grupos, 1 2 3 y 1 2 3 4: basta con decir dónde empieza el
+// de tres. Las reglas de escuela:
+// - el pulgar nunca pisa una tecla negra;
+// - con la tónica blanca, el pulgar va en la tónica y en el cuarto grado
+//   (do, sol, re, la, mi y si mayores, y sus menores), si así no cae en una negra;
+// - si no, el pulgar va justo detrás de una negra y el cuarto dedo, en una negra
+//   (fa mayor, las de bemoles, fa♯ mayor y las menores de sostenidos).
+export function digitacionDeEscala(t) {
+  const negra = [0, 1, 2, 3, 4, 5, 6].map((g) => esNegra(nota(t, g)));
+  const dedos = (q) => {
+    const d = Array(7);
+    for (let k = 0; k < 3; k++) d[(q + k) % 7] = k + 1;
+    for (let k = 0; k < 4; k++) d[(q + 3 + k) % 7] = k + 1;
+    return d;
+  };
+  const sinPulgarEnNegra = (q) => !negra[q] && !negra[(q + 3) % 7];
+  if (sinPulgarEnNegra(0)) return dedos(0);
+  let mejor = null;
+  let puntos = -1;
+  for (let q = 0; q < 7; q++) {
+    if (!sinPulgarEnNegra(q)) continue;
+    const d = dedos(q);
+    const trasNegra = [q, (q + 3) % 7].filter((i) => negra[(i + 6) % 7]).length;
+    const cuartoEnNegra = negra[d.indexOf(4)] ? 1 : 0;
+    const p = trasNegra * 2 + cuartoEnNegra;
+    if (p > puntos) {
+      mejor = d;
+      puntos = p;
+    }
+  }
+  if (!mejor) throw new Error("Sin digitación para la escala de " + t.id);
+  return mejor;
+}
+
+// Los dedos de una escala ya escrita. Con los de la escala, salvo en los
+// extremos: no se empieza bajando ni se acaba subiendo con el pulgar, y ahí va
+// el dedo de la nota vecina más uno; y si el pulgar pasa justo después de la
+// primera nota (o justo antes de la última, bajando), esa nota va con el 2,
+// como si bemol mayor: 2 1 2 3 1 2 3 4. `vistos` dice cuáles se escriben
+// cuando solo van los pasos del pulgar: la primera nota, y el pulgar y su
+// vecino en cada paso.
+export function dedosDeLaEscala(t, notas, rumbo) {
+  const tabla = digitacionDeEscala(t);
+  const dedos = notas.map((n) => tabla[((n.paso % 7) + 7) % 7]);
+  const u = dedos.length - 1;
+  if (rumbo < 0 && dedos[0] === 1) dedos[0] = dedos[1] + 1;
+  if (rumbo > 0 && dedos[u] === 1) dedos[u] = dedos[u - 1] + 1;
+  if (rumbo > 0 && dedos[1] === 1) dedos[0] = 2;
+  if (rumbo < 0 && dedos[u - 1] === 1) dedos[u] = 2;
+  const vistos = dedos.map((_, k) => k === 0);
+  for (let k = 1; k <= u; k++) {
+    const pulgar = rumbo > 0 ? k : k - 1;
+    if (dedos[pulgar] === 1) vistos[k - 1] = vistos[k] = true;
+  }
+  return { dedos, vistos };
+}
+
+// --- Las escalas de la figuración (fase 130) ----------------------------------------
+
+// `cuantas` notas seguidas de la escala desde `salida`, hacia arriba (1) o abajo (-1).
+function carrera(t, salida, rumbo, cuantas) {
+  return Array.from({ length: cuantas }, (_, k) => nota(t, salida.paso + rumbo * k));
+}
+
+// Una escala por compás. Cada una sale de una nota del acorde de su compás: la
+// más cercana a la salida de la anterior que iba hacia el mismo sitio (con
+// «mitad»), o al final de la anterior (con «alterna», que así sube desde donde
+// acabó de bajar), sin repetir esa nota; la primera de cada rumbo, de la
+// fundamental más cercana a do6 (si baja) o a do4 (si sube). A igual distancia,
+// la más cercana a ese do: así no se va subiendo o bajando de compás en compás.
+export function escalas(t, grados, p, cuantas) {
+  const rumbos = grados.map((_, i) =>
+    p.escalas === "alterna" ? (i % 2 ? 1 : -1) : i < Math.ceil(grados.length / 2) ? -1 : 1,
+  );
+  const salidas = { "-1": null, 1: null };
+  let anterior = null;
+  return grados.map((g, i) => {
+    const rumbo = rumbos[i];
+    const centro = rumbo < 0 ? ESCALAS.bajan : ESCALAS.suben;
+    const candidatas = [];
+    for (let k = -3; k <= 4; k++) {
+      for (const x of [0, 2, 4]) {
+        const salida = nota(t, g - 1 + x + 7 * k);
+        const notas = carrera(t, salida, rumbo, cuantas);
+        if (notas.every((n) => n.midi >= ESCALAS.min && n.midi <= ESCALAS.max)) candidatas.push({ salida, notas, fundamental: x === 0 });
+      }
+    }
+    const ref = p.escalas === "alterna" ? (anterior ? anterior.notas[anterior.notas.length - 1].midi : null) : salidas[rumbo];
+    const cerca = (m) => (a, b) => Math.abs(a.salida.midi - m) - Math.abs(b.salida.midi - m);
+    const elegida =
+      ref === null
+        ? candidatas.filter((c) => c.fundamental).sort(cerca(centro))[0]
+        : candidatas.filter((c) => c.salida.midi !== ref).sort((a, b) => cerca(ref)(a, b) || cerca(centro)(a, b))[0];
+    if (!elegida) throw new Error(`Sin escala para el grado ${g} en ${t.id}`);
+    salidas[rumbo] = elegida.salida.midi;
+    anterior = { rumbo, ...elegida, ...dedosDeLaEscala(t, elegida.notas, rumbo) };
+    return anterior;
+  });
 }
 
 // Un compás por grado: lo que toca cada mano, ya con sus notas.
@@ -217,19 +337,26 @@ export function compases(t, grados, p) {
   if (defecto) throw new Error(defecto);
   const derechas = voces(t, grados);
   const octavas = octavasDeLaIzquierda(derechas);
+  const deEscala = p.derecha.find(([que]) => que === "escala");
+  const figuracion = deEscala ? escalas(t, grados, p, deEscala[1] / SEMICORCHEA) : null;
   return grados.map((g, i) => {
     const derecha = derechas[i];
     // La tríada de la izquierda: la misma, una o dos octavas más abajo.
     const izquierda = derecha.map((n) => nota(t, n.paso - 7 * octavas));
     const b = bajo(t, g);
     const mano = (sucesos, triada, propios) =>
-      sucesos.map(([que, dur]) => {
+      sucesos.flatMap(([que, dur]) => {
+        if (que === "escala") {
+          const e = figuracion[i];
+          return e.notas.map((n, k) => ({ notas: [n], dur: SEMICORCHEA, escala: true, dedo: e.dedos[k], pulgar: e.vistos[k] }));
+        }
         const toca = { acorde: triada, grave: [triada[0]], medio: [triada[1]], agudo: [triada[2]], silencio: [], ...propios };
-        return { notas: toca[que], dur };
+        return [{ notas: toca[que], dur }];
       });
     return {
       grado: g,
       cifrado: cifrado(t, g),
+      ...(figuracion ? { escala: { rumbo: figuracion[i].rumbo, salida: figuracion[i].salida } } : {}),
       derecha: mano(p.derecha, derecha, {}),
       izquierda: mano(p.izquierda, izquierda, { bajo: [b], quinta: [quinta(t, b)] }),
     };
@@ -243,39 +370,104 @@ function notaAbc(n) {
   return n.octava >= 5 ? n.letra.toLowerCase() + "'".repeat(n.octava - 5) : n.letra + ",".repeat(4 - n.octava);
 }
 
+// La 8va (fase 130): un tramo de notas seguidas por encima del la5, dentro del
+// compás, se escribe una octava más abajo, bajo «8va», si alguna pasa del mi6
+// (más de tres líneas adicionales); si no, con sus líneas adicionales.
+// *Conjetura:* bastaban tres notas seguidas por encima del la5. *Refutada por*
+// la primera captura en mi bemol: una 8va de cuatro notas al empezar el compás,
+// y la quinta, la♭5, ya fuera, de modo que la escala parecía saltar una octava.
+export const OTTAVA = { desde: 81, siPasaDe: 88 };
+
+// Qué sucesos de una mano van bajo 8va. Solo las notas de las escalas: los
+// acordes de los otros patrones no llegan tan arriba y se escriben como siempre.
+export function bajoOttava(sucesos) {
+  const alta = (e) => e && e.escala && e.notas[0].midi > OTTAVA.desde;
+  const marcas = sucesos.map(() => false);
+  for (let i = 0; i < sucesos.length; ) {
+    if (!alta(sucesos[i])) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (alta(sucesos[j])) j++;
+    if (sucesos.slice(i, j).some((e) => e.notas[0].midi > OTTAVA.siPasaDe)) for (let k = i; k < j; k++) marcas[k] = true;
+    i = j;
+  }
+  return marcas;
+}
+
+// Qué dedos se escriben: «pulgar», los pasos del pulgar; «completa», todos;
+// «sin», ninguno (para que los escriban los alumnos).
+export const DIGITACIONES = ["pulgar", "completa", "sin"];
+
 // Las corcheas seguidas de una misma mitad del compás van pegadas: abcjs las
-// une con una barra.
-function manoAbc(sucesos, antes) {
+// une con una barra. Las semicorcheas, las de un mismo tiempo.
+// Devuelve el texto y, de cada tramo de 8va, dónde empiezan en él su primera y
+// su última nota (para dibujar la línea encima: abcjs no la tiene).
+function manoAbc(sucesos, antes, digitacion = "pulgar") {
   let o = 0;
   let previo = null;
   let texto = antes;
-  for (const e of sucesos) {
+  const ottava = bajoOttava(sucesos);
+  const tramos = [];
+  let abierto = null;
+  sucesos.forEach((e, i) => {
+    const juntas = previo && previo.notas.length && e.notas.length;
     const pegada =
-      previo && previo.dur === 1 && e.dur === 1 && previo.notas.length && e.notas.length && Math.floor(previo.o / 4) === Math.floor(o / 4);
-    const figura = e.dur === 1 ? "" : String(e.dur);
-    const que = !e.notas.length ? "z" : e.notas.length > 1 ? "[" + e.notas.map(notaAbc).join("") + "]" : notaAbc(e.notas[0]);
-    texto += (previo && !pegada ? " " : "") + que + figura;
+      juntas &&
+      ((previo.dur === 1 && e.dur === 1 && Math.floor(previo.o / 4) === Math.floor(o / 4)) ||
+        (previo.dur === SEMICORCHEA && e.dur === SEMICORCHEA && Math.floor(previo.o / 2) === Math.floor(o / 2)));
+    const figura = e.dur === 1 ? "" : e.dur === SEMICORCHEA ? "/" : String(e.dur);
+    const escrita = (n) => notaAbc(ottava[i] ? { ...n, octava: n.octava - 1 } : n);
+    const que = !e.notas.length ? "z" : e.notas.length > 1 ? "[" + e.notas.map(escrita).join("") + "]" : escrita(e.notas[0]);
+    texto += previo && !pegada ? " " : "";
+    if (ottava[i] && !abierto) texto += '"^8va"';
+    if (e.dedo && (digitacion === "completa" || (digitacion === "pulgar" && e.pulgar))) texto += `!${e.dedo}!`;
+    if (ottava[i]) {
+      if (!abierto) tramos.push((abierto = { ini: texto.length, fin: texto.length }));
+      abierto.fin = texto.length;
+    } else abierto = null;
+    texto += que + figura;
     previo = { ...e, o };
     o += e.dur;
-  }
-  return texto;
+  });
+  return { texto, tramos };
 }
 
 // `porLinea`: compases por sistema. En el móvil, dos; con sitio, cuatro.
 // El tempo no va escrito en la partitura: lo dice (y lo cambia) el mando de
 // «Negra =», y dos cifras distintas a la vista serían una de más.
-export function abc(t, grados, p, { porLinea = 4 } = {}) {
+// `ottavas`: de cada tramo de 8va, dónde empiezan en el texto su primera nota y
+// su última.
+export function escribirAbc(t, grados, p, { porLinea = 4, digitacion = "pulgar" } = {}) {
   const cs = compases(t, grados, p);
-  const lineas = [];
+  // `%%stretchlast`: sin él, abcjs deja sin estirar el último sistema, y un
+  // patrón de redondas ocupa medio ancho al lado de uno de corcheas. Pero solo
+  // si el último sistema está completo o es el único (fase 130): con tres por
+  // línea y cuatro compases, el cuarto, solo, ocupaba todo el ancho.
+  const enLaUltima = cs.length - porLinea * Math.floor((cs.length - 1) / porLinea);
+  const estirar = enLaUltima === porLinea || cs.length <= porLinea;
+  const cabecera = ["X:1", "M:4/4", "L:1/8", ...(estirar ? ["%%stretchlast 1"] : []), "%%score {1 2}", "V:1 clef=treble", "V:2 clef=bass", `K:${t.id}`];
+  let texto = cabecera.join("\n") + "\n";
+  const ottavas = [];
   for (let i = 0; i < cs.length; i += porLinea) {
     const tramo = cs.slice(i, i + porLinea);
     const final = i + porLinea >= cs.length ? " |]" : " |";
-    lineas.push("[V:1] " + tramo.map((c) => manoAbc(c.derecha, `"${c.cifrado.texto}"`)).join(" | ") + final);
-    lineas.push("[V:2] " + tramo.map((c) => manoAbc(c.izquierda, `"_${c.cifrado.romano}"`)).join(" | ") + final);
+    texto += "[V:1] ";
+    tramo.forEach((c, k) => {
+      if (k) texto += " | ";
+      const m = manoAbc(c.derecha, `"${c.cifrado.texto}"`, digitacion);
+      for (const r of m.tramos) ottavas.push({ ini: texto.length + r.ini, fin: texto.length + r.fin });
+      texto += m.texto;
+    });
+    texto += final + "\n";
+    texto += "[V:2] " + tramo.map((c) => manoAbc(c.izquierda, `"_${c.cifrado.romano}"`).texto).join(" | ") + final + "\n";
   }
-  // `%%stretchlast`: sin él, abcjs deja sin estirar el último sistema, y un
-  // patrón de redondas ocupa medio ancho al lado de uno de corcheas.
-  return ["X:1", "M:4/4", "L:1/8", "%%stretchlast 1", "%%score {1 2}", "V:1 clef=treble", "V:2 clef=bass", `K:${t.id}`, ...lineas].join("\n") + "\n";
+  return { texto, ottavas };
+}
+
+export function abc(t, grados, p, opciones = {}) {
+  return escribirAbc(t, grados, p, opciones).texto;
 }
 
 // --- El sonido ------------------------------------------------------------------
@@ -343,12 +535,56 @@ export function compasQueSuena(plan, t) {
 const ANCHO_DE_CUATRO = 560;
 const ANCHO_MAXIMO = 740;
 
-export function disposicion(ancho) {
+// `preferido`: los compases por línea que dice la ficha o, si no dice nada, el
+// patrón (fase 130); en un móvil nunca pasan de `enElMovil`: dos, o uno en
+// los patrones de semicorcheas, que a dos por línea no se leen.
+export function disposicion(ancho, preferido = 0, enElMovil = 2) {
   return {
-    porLinea: ancho < ANCHO_DE_CUATRO ? 2 : 4,
+    porLinea: Math.min(ancho < ANCHO_DE_CUATRO ? enElMovil : 4, preferido || 4),
     // De 20 en 20: que arrastrar el borde de la ventana no repinte a cada píxel.
     staffwidth: Math.max(280, Math.min(ANCHO_MAXIMO, Math.floor((ancho - 24) / 20) * 20)),
   };
+}
+
+// La línea de la 8va (fase 130), que abcjs no dibuja: desde el final del rótulo
+// «8va» hasta la última nota del tramo, discontinua y con su gancho. `tramos`
+// dice dónde empiezan en el texto del ABC la primera y la última nota de cada
+// uno, y abcjs dice de cada nota en qué caracteres estaba.
+export function dibujarOttavas(tune, tramos, svg) {
+  if (!tramos.length || !svg) return 0;
+  const notas = [];
+  for (const linea of tune.lines || [])
+    for (const st of linea.staff || []) for (const voz of st.voices || []) for (const e of voz) if (e.el_type === "note" && e.abselem) notas.push(e);
+  const laNota = (pos) => notas.find((e) => e.startChar <= pos && pos < e.endChar);
+  const caja = (e) => {
+    const bs = e.abselem.elemset.filter((n) => n && n.getBBox).map((n) => n.getBBox()).filter((b) => b.width > 0);
+    return bs.length ? { x1: Math.min(...bs.map((b) => b.x)), x2: Math.max(...bs.map((b) => b.x + b.width)) } : null;
+  };
+  const rotulos = [...svg.querySelectorAll("text")].filter((x) => x.textContent.trim() === "8va").map((x) => ({ bb: x.getBBox() }));
+  const ns = "http://www.w3.org/2000/svg";
+  let hechas = 0;
+  for (const tr of tramos) {
+    const a = laNota(tr.ini);
+    const b = laNota(tr.fin);
+    const ca = a && caja(a);
+    const cb = b && caja(b);
+    if (!ca || !cb) continue;
+    // El rótulo de este tramo es el que tiene más cerca su primera nota.
+    const r = rotulos.slice().sort((p, q) => Math.abs(p.bb.x - ca.x1) - Math.abs(q.bb.x - ca.x1))[0];
+    if (!r) continue;
+    const y = r.bb.y + r.bb.height * 0.6;
+    const x0 = r.bb.x + r.bb.width + 3;
+    const linea = document.createElementNS(ns, "path");
+    linea.setAttribute("class", "pp-ottava");
+    linea.setAttribute("d", `M${x0},${y} L${Math.max(cb.x2, x0 + 6)},${y} l0,6`);
+    linea.setAttribute("stroke", "currentColor");
+    linea.setAttribute("fill", "none");
+    linea.setAttribute("stroke-width", "0.8");
+    linea.setAttribute("stroke-dasharray", "4 3");
+    svg.appendChild(linea);
+    hechas++;
+  }
+  return hechas;
 }
 
 function montarPatron(el) {
@@ -371,6 +607,7 @@ function montarPatron(el) {
   const chkClaqueta = el.querySelector("[data-pp-claqueta]");
   const selManos = el.querySelector("[data-pp-manos]");
   const inpTempo = el.querySelector("[data-pp-tempo]");
+  const selDigitacion = el.querySelector("[data-pp-digitacion]");
   const urls = D.urlsDe(el);
   const decir = (texto) => { if (estado) estado.textContent = texto; };
 
@@ -400,13 +637,21 @@ function montarPatron(el) {
     if (!destino.clientWidth) return; // escondido (otra diapositiva): se pinta al aparecer
     // El ancho del ejercicio, no el de la partitura: en clase esta puede ir
     // estrechada para caber, y decidir con ella haría repintar en bucle.
-    const d = disposicion(el.clientWidth);
-    const clave = [idTonalidad, d.porLinea, d.staffwidth].join("|");
+    let p;
+    try {
+      p = patron(datos.patron);
+    } catch (e) {
+      return decir("No se puede escribir este patrón: " + e.message);
+    }
+    const d = disposicion(el.clientWidth, datos.porLinea || p.porLinea, p.porLineaMovil);
+    const digitacion = selDigitacion ? selDigitacion.value : "pulgar";
+    const clave = [idTonalidad, d.porLinea, d.staffwidth, digitacion].join("|");
     if (clave === pintado) return;
     D.cargarScript(urls.abcjs, "ABCJS").then((ABCJS) => {
       try {
-        const texto = abc(tonalidad(idTonalidad), datos.grados, patron(datos.patron), { porLinea: d.porLinea });
-        ABCJS.renderAbc(destino, texto, { responsive: "resize", add_classes: true, staffwidth: d.staffwidth, paddingtop: 0, paddingbottom: 0 });
+        const { texto, ottavas } = escribirAbc(tonalidad(idTonalidad), datos.grados, p, { porLinea: d.porLinea, digitacion });
+        const [tune] = ABCJS.renderAbc(destino, texto, { responsive: "resize", add_classes: true, staffwidth: d.staffwidth, paddingtop: 0, paddingbottom: 0 });
+        dibujarOttavas(tune, ottavas, destino.querySelector("svg"));
         pintado = clave;
         marcado = -2;
         encajar();
@@ -514,6 +759,16 @@ function montarPatron(el) {
       pintar();
     });
   }
+  // La digitación solo se ofrece si el patrón la lleva.
+  if (selDigitacion) {
+    let conDedos = false;
+    try {
+      conDedos = patron(datos.patron).derecha.some(([que]) => que === "escala");
+    } catch (e) {}
+    const campo = selDigitacion.closest("[data-pp-campo-digitacion]") || selDigitacion;
+    campo.hidden = !conDedos;
+    selDigitacion.addEventListener("change", pintar);
+  }
   if (btnTocar) btnTocar.addEventListener("click", tocar);
   if (btnParar) btnParar.addEventListener("click", () => parar(""));
   if (selManos) selManos.addEventListener("change", () => conElMotorEnMarcha(mezcla));
@@ -535,5 +790,5 @@ export function montar(raiz) {
 }
 
 if (typeof window !== "undefined") {
-  window.PatronPiano = { montar, tonalidad, patron, compases, abc, planPatron, compasQueSuena, disposicion, nombreDeNota, TONALIDADES, PATRONES, MODOS };
+  window.PatronPiano = { montar, tonalidad, patron, compases, abc, escribirAbc, dibujarOttavas, planPatron, compasQueSuena, disposicion, nombreDeNota, TONALIDADES, PATRONES, MODOS };
 }

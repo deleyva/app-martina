@@ -34,7 +34,8 @@ import { REGISTRO } from "../martina_bescos_app/static/js/src/patron_piano.js";
 // fa3 – la5 para los cuatro timbres. De do3 a do6 eran 3,84 MB; así eran 2,98.
 const TECLAS = { min: 53, max: 81 };
 // El piano va más ancho: lo que tocan los patrones de piano. Con él el banco
-// son 5,05 MB (el piano entero, las 88 teclas, serían 8,24).
+// son 5,49 MB desde la fase 130, que lo subió a do7 (el piano entero, las 88
+// teclas, serían 8,24).
 const PROGRAMA_DEL_PIANO = TIMBRES.piano.programa;
 const teclasDe = (programa: number) =>
   programa === PROGRAMA_DEL_PIANO
@@ -70,13 +71,16 @@ conservar.set(kit, new Map([CLAQUETA.primera, CLAQUETA.resto].map((k) => [k, tod
 const antes = { presets: banco.presets.length, muestras: banco.samples.length };
 banco.trim(conservar);
 
-// Estirar los extremos: en cada instrumento melódico, las zonas más graves
-// bajan hasta la tecla 0 y las más agudas suben hasta la 127. Las dos zonas de
-// una pareja estéreo comparten rango, así que se estiran juntas.
-const instrumentos = new Set<BasicInstrument>();
-for (const p of melodicos) for (const z of p.zones) instrumentos.add(z.instrument);
-for (const inst of instrumentos) {
-  const conRango = inst.zones.filter((z) => z.hasKeyRange);
+// Estirar los extremos: en cada timbre melódico, las zonas más graves bajan
+// hasta la tecla 0 y las más agudas suben hasta la 127. Las dos zonas de una
+// pareja estéreo comparten rango, así que se estiran juntas.
+// Los extremos son los del timbre entero, no los de cada instrumento: el piano
+// lleva dos («Piano MF-low» y, desde do6, «Piano MF-high»), y estirar el grave
+// de cada uno ponía la muestra de la tecla 87 a sonar también en el grave
+// (fase 130; patron_piano.test.js lo vigila).
+for (const p of melodicos) {
+  const instrumentos = new Set<BasicInstrument>(p.zones.map((z) => z.instrument));
+  const conRango = [...instrumentos].flatMap((inst) => inst.zones.filter((z) => z.hasKeyRange));
   if (!conRango.length) continue;
   const grave = Math.min(...conRango.map((z) => z.keyRange.min));
   const aguda = Math.max(...conRango.map((z) => z.keyRange.max));

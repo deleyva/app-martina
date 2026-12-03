@@ -1,8 +1,8 @@
 """Patrones de piano de las fichas (fases 114 y 115): leer la progresión y validar.
 
-Un patrón de piano es un ejercicio de ficha que guarda cuatro datos y ninguna
-nota: la progresión en grados, el patrón (un identificador del catálogo), la
-tonalidad y el tempo. Las notas las calcula el navegador al pintar
+Un patrón de piano es un ejercicio de ficha que guarda unos pocos datos y
+ninguna nota: la progresión en grados, el patrón (un identificador del
+catálogo), la tonalidad, el tempo y, desde la fase 130, los compases por línea. Las notas las calcula el navegador al pintar
 (`static/js/src/patron_piano.js`); aquí vive lo que el servidor tiene que saber
 para no guardar algo que luego no se pueda escribir en un pentagrama.
 
@@ -38,6 +38,9 @@ _GRUPO_DE = (("mayor", "Mayores"), ("menor", "Menores"))
 
 MAX_COMPASES = 16
 TEMPO_MINIMO, TEMPO_MAXIMO, TEMPO_DE_PARTIDA = 40, 200, 80
+# Compases por línea (fase 130): 0 es «automático», lo que diga el patrón
+# del catálogo (o cuatro). En un móvil, el navegador nunca pasa de dos.
+POR_LINEA = (0, 1, 2, 3, 4)
 
 PROGRESION_DE_PARTIDA = "I V V I"
 
@@ -224,6 +227,7 @@ def valor_de_patron(datos, anterior=None):
         "tempo": _entero(
             datos.get("tempo"), anterior.get("tempo") or TEMPO_DE_PARTIDA, TEMPO_MINIMO, TEMPO_MAXIMO
         ),
+        "por_linea": _entero(datos.get("por_linea"), anterior.get("por_linea") or 0, POR_LINEA[0], POR_LINEA[-1]),
     }
 
 
@@ -252,4 +256,5 @@ def para_el_navegador(valor):
         "patron": valor.get("patron") or "",
         "tonalidad": valor.get("tonalidad") or "",
         "tempo": _entero(valor.get("tempo"), TEMPO_DE_PARTIDA, TEMPO_MINIMO, TEMPO_MAXIMO),
+        "porLinea": _entero(valor.get("por_linea"), 0, POR_LINEA[0], POR_LINEA[-1]),
     }

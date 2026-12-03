@@ -11,8 +11,16 @@ import {
   PATRONES,
   REGISTRO,
   TONALIDADES,
+  ESCALAS,
+  OTTAVA,
   abc,
   bajo,
+  bajoOttava,
+  dedosDeLaEscala,
+  digitacionDeEscala,
+  escalas,
+  escribirAbc,
+  esNegra,
   cifrado,
   compasQueSuena,
   compases,
@@ -398,15 +406,18 @@ describe("el ABC", () => {
           const sonidos = tune.setUpAudio({ chordsOff: true }).tracks.flat().filter((e) => e.cmd === "note");
           const final = Math.max(...sonidos.map((n) => n.start + n.duration));
           expect(Math.round(final / tune.getBarLength())).toBe(grados.length);
-          const deAbcjs = sonidos.map((n) => Math.round(n.start * 8) + ":" + n.pitch).sort();
+          // En semicorcheas (fase 130). Lo que va bajo 8va está escrito una
+          // octava más abajo, y eso es lo que lee abcjs.
+          const deAbcjs = sonidos.map((n) => Math.round(n.start * 16) + ":" + n.pitch).sort();
           const nuestras = [];
           compases(t, grados, p).forEach((c, i) => {
             for (const mano of ["derecha", "izquierda"]) {
               let o = 0;
-              for (const e of c[mano]) {
-                for (const n of e.notas) nuestras.push(i * 8 + o + ":" + n.midi);
+              const ottava = bajoOttava(c[mano]);
+              c[mano].forEach((e, k) => {
+                for (const n of e.notas) nuestras.push((i * 8 + o) * 2 + ":" + (n.midi - (ottava[k] ? 12 : 0)));
                 o += e.dur;
-              }
+              });
             }
           });
           expect(deAbcjs).toEqual(nuestras.sort());
@@ -515,7 +526,8 @@ describe("el banco de las fichas lleva el piano de los patrones", () => {
   const piano = cargar(require("node:path").join(__dirname, "../../vendor/musescore/MuseScore_General_fichas.sf3"));
 
   test("el registro que se pide al banco es el que puede tocar un patrón", () => {
-    expect(REGISTRO).toEqual({ min: 41, max: 84 });
+    // Hasta do7 desde la fase 130, por las escalas de dos octavas.
+    expect(REGISTRO).toEqual({ min: 41, max: 96 });
     let grave = 127;
     let aguda = 0;
     for (const t of todas) {
@@ -557,5 +569,287 @@ describe("la disposición", () => {
     expect(disposicion(560).porLinea).toBe(4);
     expect(disposicion(1600)).toEqual({ porLinea: 4, staffwidth: 740 });
     expect(disposicion(120).staffwidth).toBe(280);
+  });
+});
+
+// --- Fase 130: escalas de dos octavas sobre la armonía -------------------------------
+
+const ESCALADOS = PATRONES.filter((p) => p.escalas);
+const deLaEscala = (c) => c.derecha.filter((e) => e.escala);
+const grado0 = (n) => ((n.paso % 7) + 7) % 7;
+
+describe("las escalas (fase 130)", () => {
+  test("los dos patrones de escalas están en el catálogo, sin defecto, y llenan el compás", () => {
+    expect(ESCALADOS.map((p) => [p.id, p.escalas])).toEqual([["escalas-bajan-suben", "mitad"], ["escalas-ola", "alterna"]]);
+    for (const p of ESCALADOS) {
+      expect(defectoDelPatron(p)).toBe("");
+      for (const c of compases(tonalidad("C"), [1, 5, 5, 1], p)) {
+        // Un silencio de semicorchea y quince semicorcheas; la izquierda, el acorde en redonda.
+        expect(c.derecha.map((e) => e.dur)).toEqual(Array(16).fill(0.5));
+        expect(c.derecha[0].notas).toEqual([]);
+        expect(deLaEscala(c).length).toBe(15);
+        expect(c.izquierda.map((e) => [e.notas.length, e.dur])).toEqual([[3, 8]]);
+      }
+    }
+  });
+
+  test("el falsador falla cuando debe: escala sin rumbo, de media semicorchea o en la izquierda", () => {
+    const base = { id: "x", escalas: "mitad", derecha: [["silencio", 0.5], ["escala", 7.5]], izquierda: [["acorde", 8]] };
+    expect(defectoDelPatron(base)).toBe("");
+    expect(defectoDelPatron({ ...base, escalas: undefined })).toContain("hacia dónde");
+    expect(defectoDelPatron({ ...base, derecha: [["silencio", 0.25], ["escala", 7.75]] })).toContain("una sola figura");
+    expect(defectoDelPatron({ ...base, derecha: [["escala", 7.75], ["silencio", 0.25]] })).toContain("semicorcheas enteras");
+    expect(defectoDelPatron({ ...base, izquierda: [["escala", 8]] })).toContain("no sabe tocar «escala»");
+  });
+
+  test("como el Czerny: I V I IV V I en do bajan desde do6, si5 y do6, y suben desde fa4, sol4 y mi4", () => {
+    const cs = compases(tonalidad("C"), [1, 5, 1, 4, 5, 1], patron("escalas-bajan-suben"));
+    expect(cs.map((c) => (c.escala.rumbo < 0 ? "↓" : "↑") + nombreDeNota(c.escala.salida))).toEqual(["↓C6", "↓B5", "↓C6", "↑F4", "↑G4", "↑E4"]);
+    expect(nombres(deLaEscala(cs[0]).map((e) => e.notas[0]))).toBe("C6 B5 A5 G5 F5 E5 D5 C5 B4 A4 G4 F4 E4 D4 C4");
+    expect(nombres(cs[3].izquierda[0].notas)).toBe("C3 F3 A3");
+  });
+
+  test("en ola, cada escala sale de la nota del acorde más cercana a donde acabó la anterior", () => {
+    const cs = compases(tonalidad("C"), [1, 5, 1, 4], patron("escalas-ola"));
+    expect(cs.map((c) => (c.escala.rumbo < 0 ? "↓" : "↑") + nombreDeNota(c.escala.salida))).toEqual(["↓C6", "↑B3", "↓C6", "↑A3"]);
+  });
+
+  test("en las 24 tonalidades: quince notas seguidas de la escala, desde una nota del acorde, con su rumbo y en su registro", () => {
+    let vistas = 0;
+    for (const t of todas) {
+      const escala = new Set([0, 1, 2, 3, 4, 5, 6].map((g) => ((nota(t, g).midi % 12) + 12) % 12));
+      for (const p of ESCALADOS) {
+        for (const grados of PROGRESIONES) {
+          const cs = compases(t, grados, p);
+          cs.forEach((c, i) => {
+            const ns = deLaEscala(c).map((e) => e.notas[0]);
+            const rumbo = p.escalas === "alterna" ? (i % 2 ? 1 : -1) : i < Math.ceil(grados.length / 2) ? -1 : 1;
+            expect([t.id, p.id, i, c.escala.rumbo]).toEqual([t.id, p.id, i, rumbo]);
+            // Seguidas: cada nota es el grado siguiente (o el anterior) de la escala.
+            for (let k = 1; k < ns.length; k++) expect(ns[k].paso - ns[k - 1].paso).toBe(rumbo);
+            for (const n of ns) expect(escala.has(((n.midi % 12) + 12) % 12)).toBe(true);
+            // Dos octavas justas.
+            expect(Math.abs(ns[14].midi - ns[0].midi)).toBe(24);
+            // La salida es una nota del acorde del compás.
+            expect([0, 2, 4]).toContain((((grado0(ns[0]) - (c.grado - 1)) % 7) + 7) % 7);
+            for (const n of ns) {
+              expect(n.midi).toBeGreaterThanOrEqual(ESCALAS.min);
+              expect(n.midi).toBeLessThanOrEqual(ESCALAS.max);
+            }
+            vistas++;
+          });
+          // Dos compases seguidos con el mismo rumbo no salen de la misma nota (sonarían iguales).
+          for (let i = 1; i < cs.length; i++) {
+            if (cs[i].escala.rumbo === cs[i - 1].escala.rumbo) expect(cs[i].escala.salida.midi).not.toBe(cs[i - 1].escala.salida.midi);
+          }
+        }
+      }
+    }
+    expect(vistas).toBe(24 * 2 * PROGRESIONES.reduce((s, g) => s + g.length, 0));
+  });
+});
+
+// Lo que tiene que cumplir la digitación de una escala, o la lista de lo que no cumple.
+function defectosDeDigitacion(ns, dedos, rumbo) {
+  const mal = [];
+  dedos.forEach((d, k) => {
+    if (!(d >= 1 && d <= 5)) mal.push(`${k}: dedo ${d}`);
+    if (d === 1 && esNegra(ns[k])) mal.push(`${k}: pulgar en ${nombreDeNota(ns[k])}`);
+  });
+  const u = dedos.length - 1;
+  if (rumbo < 0 && dedos[0] === 1) mal.push("empieza bajando con el pulgar");
+  if (rumbo > 0 && dedos[u] === 1) mal.push("acaba subiendo con el pulgar");
+  // La mano avanza: subiendo, cada dedo es el siguiente o el pulgar que pasa por
+  // debajo; bajando, el anterior, o tras el pulgar un dedo que pasa por encima.
+  for (let k = 1; k <= u; k++) {
+    const [a, b] = [dedos[k - 1], dedos[k]];
+    const vale = rumbo > 0 ? b === a + 1 || b === 1 : b === a - 1 || (a === 1 && [3, 4].includes(b)) || (a === 1 && b === 2 && k === u);
+    if (!vale) mal.push(`${k}: ${a}→${b}`);
+  }
+  return mal;
+}
+
+describe("la digitación de las escalas (fase 130)", () => {
+  // Dónde cae el cuarto dedo de la derecha: «Placement of 4-th finger», tabla de
+  // https://www.cs.miami.edu/home/burt/music/finger-charts.html (leída el
+  // 2026-12-03; da do, re, mi, sol y la «en todos los modos», con el cuarto en
+  // el séptimo grado). No trae fa♯ mayor ni las menores de fa♯, do♯, sol♯ y re♯.
+  const CUARTO = {
+    C: "B", G: "F#", D: "C#", A: "G#", E: "D#", B: "A#", F: "Bb", Bb: "Bb", Eb: "Bb", Ab: "Bb", Db: "Bb",
+    Am: "G", Em: "D", Dm: "C", Gm: "F", Cm: "Bb", Bm: "A", Fm: "Bb", Bbm: "Bb",
+  };
+
+  test("el cuarto dedo cae donde dice la tabla en las 19 tonalidades que trae, y el pulgar nunca en una negra", () => {
+    for (const t of todas) {
+      const d = digitacionDeEscala(t);
+      const ns = [0, 1, 2, 3, 4, 5, 6].map((g) => nota(t, g));
+      expect(d.slice().sort()).toEqual([1, 1, 2, 2, 3, 3, 4]);
+      for (let g = 0; g < 7; g++) if (d[g] === 1) expect([t.id, esNegra(ns[g])]).toEqual([t.id, false]);
+      if (CUARTO[t.id]) expect([t.id, nombreDeNota(ns[d.indexOf(4)]).replace(/\d+$/, "")]).toEqual([t.id, CUARTO[t.id]]);
+    }
+    expect(Object.keys(CUARTO).length).toBe(19);
+  });
+
+  test("do mayor sube 1 2 3 1 2 3 4; si bemol mayor, desde si bemol, 2 1 2 3 1 2 3 4", () => {
+    const enDo = digitacionDeEscala(tonalidad("C"));
+    expect(enDo).toEqual([1, 2, 3, 1, 2, 3, 4]);
+    const t = tonalidad("Bb");
+    const ns = Array.from({ length: 8 }, (_, k) => nota(t, k));
+    expect(dedosDeLaEscala(t, ns, 1).dedos).toEqual([2, 1, 2, 3, 1, 2, 3, 4]);
+    // Bajando, acaba igual: …3 2 1 2.
+    expect(dedosDeLaEscala(t, ns.slice().reverse(), -1).dedos).toEqual([4, 3, 2, 1, 3, 2, 1, 2]);
+  });
+
+  test("ninguna escala de ningún patrón, en ninguna tonalidad, tiene una digitación imposible", () => {
+    for (const t of todas) {
+      for (const p of ESCALADOS) {
+        for (const grados of PROGRESIONES) {
+          for (const c of compases(t, grados, p)) {
+            const es = deLaEscala(c);
+            const mal = defectosDeDigitacion(es.map((e) => e.notas[0]), es.map((e) => e.dedo), c.escala.rumbo);
+            expect([t.id, p.id, mal]).toEqual([t.id, p.id, []]);
+          }
+        }
+      }
+    }
+  });
+
+  test("el falsador falla cuando debe: pulgar en negra, empezar bajando con él y un dedo que salta", () => {
+    const t = tonalidad("G");
+    const ns = Array.from({ length: 8 }, (_, k) => nota(t, 7 - k)); // de sol5 a sol4, bajando
+    const buena = dedosDeLaEscala(t, ns, -1).dedos;
+    expect(defectosDeDigitacion(ns, buena, -1)).toEqual([]);
+    expect(defectosDeDigitacion(ns, [4, 1, 3, 2, 1, 3, 2, 1], -1).join()).toContain("pulgar en F#5");
+    expect(defectosDeDigitacion(ns, [1, ...buena.slice(1)], -1).join()).toContain("empieza bajando");
+    expect(defectosDeDigitacion(ns, [5, 4, 3, 2, 1, 3, 1, 1], -1).length).toBeGreaterThan(0);
+  });
+
+  test("en los pasos del pulgar se escribe la primera nota y, en cada paso, el pulgar y su vecino", () => {
+    const [c] = compases(tonalidad("C"), [1], patron("escalas-bajan-suben"));
+    const vistas = deLaEscala(c).map((e) => (e.pulgar ? nombreDeNota(e.notas[0]) + ":" + e.dedo : "")).filter(Boolean);
+    expect(vistas).toEqual(["C6:5", "F5:1", "E5:3", "C5:1", "B4:4", "F4:1", "E4:3"]);
+  });
+});
+
+describe("la 8va y la digitación en el ABC (fase 130)", () => {
+  test("8va solo en los tramos por encima del la5 que pasan del mi6, enteros y dentro del compás", () => {
+    let tramos = 0;
+    for (const t of todas) {
+      for (const p of ESCALADOS) {
+        for (const grados of PROGRESIONES) {
+          for (const c of compases(t, grados, p)) {
+            const marcas = bajoOttava(c.derecha);
+            const altas = c.derecha.map((e) => !!e.escala && e.notas[0].midi > OTTAVA.desde);
+            // Cada tramo marcado son notas altas seguidas, tres o más, sin altas pegadas fuera.
+            for (let i = 0; i < marcas.length; ) {
+              if (!altas[i]) {
+                expect(marcas[i]).toBe(false);
+                i++;
+                continue;
+              }
+              let j = i;
+              while (altas[j]) j++;
+              const pasa = c.derecha.slice(i, j).some((e) => e.notas[0].midi > OTTAVA.siPasaDe);
+              for (let k = i; k < j; k++) expect(marcas[k]).toBe(pasa);
+              if (pasa) tramos++;
+              i = j;
+            }
+            // Lo que no va bajo 8va no pasa de tres líneas adicionales (mi6 como mucho),
+            // y bajo 8va cada tramo, escrito una octava más abajo, tampoco.
+            c.derecha.forEach((e, k) => {
+              if (e.escala) expect(e.notas[0].midi - (marcas[k] ? 12 : 0)).toBeLessThanOrEqual(OTTAVA.siPasaDe);
+            });
+          }
+        }
+      }
+    }
+    expect(tramos).toBeGreaterThan(50);
+    // Los acordes de los otros patrones nunca van bajo 8va.
+    for (const p of PATRONES.filter((x) => !x.escalas)) {
+      for (const c of compases(tonalidad("B"), [1, 2, 3, 4, 5, 6, 7, 1], p)) expect(bajoOttava(c.derecha).some(Boolean)).toBe(false);
+    }
+  });
+
+  test("cada tramo de 8va lleva su rótulo, y sus extremos señalan la primera y la última nota escritas", () => {
+    for (const t of todas) {
+      const { texto, ottavas } = escribirAbc(t, [1, 5, 1, 4, 5, 1], patron("escalas-bajan-suben"), { porLinea: 3, digitacion: "completa" });
+      expect(texto.split('"^8va"').length - 1).toBe(ottavas.length);
+      for (const r of ottavas) {
+        expect(texto[r.ini]).toMatch(/[A-Ga-g]/);
+        expect(texto[r.fin]).toMatch(/[A-Ga-g]/);
+        expect(r.fin).toBeGreaterThan(r.ini);
+        // El rótulo va pegado a la primera nota (con su dedo entre medias).
+        expect(texto.slice(0, r.ini)).toMatch(/"\^8va"!\d!$/);
+      }
+    }
+  });
+
+  test("la digitación, en los pasos del pulgar, completa o sin ella; abcjs lo lee sin avisos en las 24", () => {
+    for (const t of todas) {
+      for (const p of ESCALADOS) {
+        const grados = [1, 6, 4, 5, 2, 3, 7, 1];
+        const cs = compases(t, grados, p);
+        const enPulgar = cs.reduce((s, c) => s + deLaEscala(c).filter((e) => e.pulgar).length, 0);
+        const cuenta = { pulgar: enPulgar, completa: 15 * grados.length, sin: 0 };
+        for (const digitacion of ["pulgar", "completa", "sin"]) {
+          const texto = abc(t, grados, p, { porLinea: 3, digitacion });
+          expect([t.id, digitacion, (texto.match(/![1-5]!/g) || []).length]).toEqual([t.id, digitacion, cuenta[digitacion]]);
+          const tune = ABCJS.parseOnly(texto)[0];
+          expect([t.id, p.id, digitacion, tune.warnings || []]).toEqual([t.id, p.id, digitacion, []]);
+          expect(tune.lines.filter((l) => l.staff).length).toBe(Math.ceil(grados.length / 3));
+        }
+      }
+    }
+  });
+
+  test("las semicorcheas van barradas por tiempos: el silencio y tres, y luego de cuatro en cuatro", () => {
+    const texto = abc(tonalidad("C"), [1], patron("escalas-bajan-suben"), { digitacion: "sin" });
+    expect(texto).toContain('[V:1] "C"z/ c\'/b/a/ g/f/e/d/ c/B/A/G/ F/E/D/C/ |]');
+  });
+});
+
+describe("el sonido de las escalas (fase 130)", () => {
+  test("lo escrito bajo 8va suena a su altura: el plan lleva las notas reales, en semicorcheas", () => {
+    const t = tonalidad("E");
+    const cs = compases(t, [1, 5, 1, 4, 5, 1], patron("escalas-bajan-suben"));
+    const plan = planPatron(cs, { tempo: 80 });
+    const derecha = plan.eventos.filter((e) => e.canal === CANAL_DERECHA);
+    // 15 notas por compás y vuelta; la más aguda, la real (por encima del do6), no la escrita.
+    expect(derecha.length).toBe(15 * cs.length * plan.vueltas);
+    const masAguda = Math.max(...derecha.map((e) => e.nota));
+    const escritas = cs.flatMap((c) => deLaEscala(c).map((e) => e.notas[0].midi));
+    expect(masAguda).toBe(Math.max(...escritas));
+    expect(masAguda).toBeGreaterThan(84);
+    // Una semicorchea a negra 80 son 0,1875 s.
+    const primeras = derecha.slice(0, 2).map((e) => e.t);
+    expect(primeras[1] - primeras[0]).toBeCloseTo(0.1875, 5);
+  });
+});
+
+describe("los compases por línea (fase 130)", () => {
+  test("mandan los de la ficha o los del patrón; en un móvil, dos como mucho", () => {
+    expect(disposicion(1600, 3).porLinea).toBe(3);
+    expect(disposicion(1600, 1).porLinea).toBe(1);
+    expect(disposicion(1600, 0).porLinea).toBe(4);
+    expect(disposicion(350, 3).porLinea).toBe(2);
+    expect(disposicion(350, 1).porLinea).toBe(1);
+    expect(patron("escalas-bajan-suben").porLinea).toBe(3);
+    // Las semicorcheas, en un móvil, de una en una.
+    expect(disposicion(350, 3, patron("escalas-ola").porLineaMovil).porLinea).toBe(1);
+    expect(disposicion(1600, 3, patron("escalas-ola").porLineaMovil).porLinea).toBe(3);
+    expect(disposicion(350, 0, patron("alberti").porLineaMovil).porLinea).toBe(2);
+  });
+});
+
+describe("la última línea (fase 130)", () => {
+  test("se estira solo si está completa o es la única", () => {
+    const p = patron("escalas-ola");
+    const cabeza = (grados, porLinea) => abc(tonalidad("Eb"), grados, p, { porLinea }).includes("%%stretchlast 1");
+    expect(cabeza([1, 5, 1, 4, 5, 1], 3)).toBe(true); // 3 + 3
+    expect(cabeza([1, 5, 1, 4], 3)).toBe(false); // 3 + 1: el cuarto no ocupa todo el ancho
+    expect(cabeza([1, 5], 4)).toBe(true); // una sola línea
+    expect(cabeza([1, 5, 5, 1], 4)).toBe(true);
+    // abcjs lo lee igual sin la directiva.
+    expect(ABCJS.parseOnly(abc(tonalidad("Eb"), [1, 5, 1, 4], p, { porLinea: 3 }))[0].warnings || []).toEqual([]);
   });
 });

@@ -6,8 +6,8 @@ calcula de los grados, el patrón y la tonalidad, las pinta con abcjs y las toca
 con el motor de las fichas.
 
 A diferencia de los dictados, la partitura se ve siempre: es lo que se enseña.
-La tonalidad, las manos, el tempo y el bucle de arriba son de quien mira y no se
-guardan. Con `puede_editar`, debajo va el formulario que sí guarda.
+La tonalidad, las manos, el tempo, el bucle y la digitación (fase 130: solo en los
+patrones que la llevan) de arriba son de quien mira y no se guardan. Con `puede_editar`, debajo va el formulario que sí guarda.
 
 Quien mira transporta dentro del modo del patrón (las doce mayores o las doce
 menores); quien edita elige entre las veinticuatro, y con la tonalidad, el modo.
@@ -34,6 +34,13 @@ menores); quien edita elige entre las veinticuatro, y con la tonalidad, el modo.
         </label>
         <label class="fa-pp-campo">Negra =
             <input type="number" data-pp-tempo value="{{ b.tempo }}" min="40" max="200" step="4" autocomplete="off" class="input input-bordered input-sm fa-num">
+        </label>
+        <label class="fa-pp-campo" data-pp-campo-digitacion hidden>Digitación
+            <select data-pp-digitacion class="select select-bordered select-sm" autocomplete="off">
+                <option value="pulgar">Pasos del pulgar</option>
+                <option value="completa">Completa</option>
+                <option value="sin">Sin digitación</option>
+            </select>
         </label>
         <label class="fa-yo"><input type="checkbox" data-pp-bucle checked autocomplete="off"> En bucle</label>
         <label class="fa-yo"><input type="checkbox" data-pp-claqueta checked autocomplete="off"> Claqueta</label>
@@ -81,6 +88,14 @@ menores); quien edita elige entre las veinticuatro, y con la tonalidad, el modo.
                     </select>
                 </label>
                 <label>Negra = <input type="number" name="tempo" value="{{ b.tempo }}" min="40" max="200" class="input input-bordered input-sm fa-num"></label>
+                <label>Compases por línea
+                    <select name="por_linea" class="select select-bordered select-sm">
+                        <option value="0" {% if not b.por_linea %}selected{% endif %}>Automático</option>
+                        {% for n in "1234" %}
+                        <option value="{{ n }}" {% if b.por_linea|stringformat:"s" == n %}selected{% endif %}>{{ n }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
                 <label>Título <input type="text" name="titulo" value="{{ b.titulo }}" maxlength="120" class="input input-bordered input-sm"></label>
             </div>
             <div class="fa-distancia">Un acorde por compás, en grados: I V IV I o 1 5 4 1. El tipo de cada acorde lo pone la tonalidad: en una mayor salen I ii iii IV V vi vii°, y en una menor, i ii° III iv v VI VII.</div>

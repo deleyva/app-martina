@@ -6,13 +6,21 @@
     "",
     "Un patrón dice, por compás de 4/4, qué toca cada mano y cuánto dura, en corcheas",
     "(1 corchea, 2 negra, 3 negra con puntillo, 4 blanca, 6 blanca con puntillo,",
-    "8 redonda). Cada mano tiene que sumar 8.",
+    "8 redonda; 0.5, semicorchea). Cada mano tiene que sumar 8.",
     "",
     "Qué puede tocar una mano: `acorde` (su tríada), `grave`, `medio` y `agudo` (las",
     "tres notas de esa tríada, de abajo arriba) y `silencio`. La izquierda, además,",
     "`bajo` (la fundamental, entre fa2 y mi3) y `quinta` (la quinta del acorde, por",
     "debajo del bajo si cabe). La tríada de la derecha va junto al do central; la",
     "de la izquierda es la misma una octava más abajo.",
+    "",
+    "Figuración (fase 130): `escala`, solo en la derecha, son semicorcheas seguidas de la",
+    "escala de la tonalidad que salen de una nota del acorde (7.5 corcheas son quince",
+    "semicorcheas: dos octavas). El patrón dice hacia dónde van en `escalas`: `mitad`",
+    "(la primera mitad de la progresión baja y la segunda sube) o `alterna` (bajan y",
+    "suben, una sí y otra no). La digitación de la derecha la pone el generador.",
+    "`porLinea`: los compases por línea cuando la ficha no dice otra cosa (si no está, 4);",
+    "`porLineaMovil`, los que caben como mucho en un móvil (si no está, 2).",
     "",
     "El orden de las listas es el de los desplegables: los patrones, de más fácil a",
     "más difícil; las tonalidades, primero las mayores y después las menores, cada",
@@ -87,6 +95,24 @@
         ["grave", 1], ["agudo", 1], ["medio", 1], ["agudo", 1],
         ["grave", 1], ["agudo", 1], ["medio", 1], ["agudo", 1]
       ]
+    },
+    {
+      "id": "escalas-bajan-suben",
+      "nombre": "Escalas de dos octavas: bajan y luego suben",
+      "derecha": [["silencio", 0.5], ["escala", 7.5]],
+      "izquierda": [["acorde", 8]],
+      "escalas": "mitad",
+      "porLinea": 3,
+      "porLineaMovil": 1
+    },
+    {
+      "id": "escalas-ola",
+      "nombre": "Escalas de dos octavas en ola",
+      "derecha": [["silencio", 0.5], ["escala", 7.5]],
+      "izquierda": [["acorde", 8]],
+      "escalas": "alterna",
+      "porLinea": 3,
+      "porLineaMovil": 1
     }
   ]
 }

@@ -249,8 +249,9 @@ class DictadoImagenBlock(StructBlock):
 class PatronPianoBlock(StructBlock):
     """Un patrón de acompañamiento de piano sobre una progresión (fase 114).
 
-    Guarda cuatro datos y ninguna nota: la progresión en grados (`I V V I`, un
-    acorde por compás), el patrón, la tonalidad y el tempo. Las notas, el
+    Guarda unos pocos datos y ninguna nota: la progresión en grados (`I V V I`,
+    un acorde por compás), el patrón, la tonalidad, el tempo y, desde la fase
+    130, los compases por línea. Las notas, el
     cifrado y la partitura los calcula el navegador al pintar
     (`static/js/src/patron_piano.js`), así que transportar es cambiar un dato.
 
@@ -265,6 +266,8 @@ class PatronPianoBlock(StructBlock):
     patron = CharBlock(max_length=40, help_text="Identificador del catálogo: blancas, bajo-acorde, alberti…")
     tonalidad = CharBlock(max_length=4, default="C", help_text="C, G, F, D, Bb…")
     tempo = IntegerBlock(default=80, min_value=40, max_value=200)
+    # Fase 130: cuántos compases van en cada línea; 0, los que diga el patrón.
+    por_linea = IntegerBlock(default=0, min_value=0, max_value=4, required=False, help_text="Compases por línea; 0 es automático")
 
     def clean(self, value):
         from musica.services import patrones
