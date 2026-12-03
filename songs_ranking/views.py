@@ -456,9 +456,11 @@ class VotingPhaseView(LoginRequiredMixin, VisibleSurveyMixin, DetailView):
         for vote in Vote.objects.filter(survey=survey).values('song').annotate(count=Count('id')):
             vote_counts[vote.get('song')] = vote.get('count')
         
-        # Refresh preview URLs for all songs
-        self.refresh_preview_urls([p.song for p in proposals])
-        
+        # Aquí no se llama a Spotify: cada canción se oye en su reproductor
+        # incrustado, que carga el navegador del alumno al pulsar. Antes se
+        # pedía la previsualización de cada canción en cada carga (hasta 81
+        # llamadas por visita) para un dato que esta pantalla no usa.
+
         # Add vote count to each proposal for sorting
         proposals_with_votes = []
         for proposal in proposals:
@@ -485,25 +487,7 @@ class VotingPhaseView(LoginRequiredMixin, VisibleSurveyMixin, DetailView):
         context['vote_count'] = len(user_votes)
         
         return context
-    
-    def refresh_preview_urls(self, songs):
-        """Actualiza las URLs de previsualización de las canciones usando la API de Spotify"""
-        from .spotify_client import SpotifyClient
-        
-        spotify_client = SpotifyClient()
-        
-        for song in songs:
-            # Solo actualizar si no tiene URL de previsualización o si está vacía
-            if not song.preview_url:
-                try:
-                    # Obtener datos actualizados de Spotify
-                    song_data = spotify_client.get_song_by_id(song.spotify_id)
-                    if song_data and song_data.get('preview_url'):
-                        song.preview_url = song_data.get('preview_url')
-                        song.save(update_fields=['preview_url'])
-                except Exception as e:
-                    # No interrumpir el flujo si hay un error con la API de Spotify
-                    logger.error(f"Error al actualizar URL de previsualización para {song.name}: {str(e)}")
+
 
 @method_decorator(require_POST, name='post')
 class AddVoteView(LoginRequiredMixin, View):

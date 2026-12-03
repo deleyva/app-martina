@@ -232,6 +232,31 @@ def test_la_pagina_de_votacion_trae_el_boton_de_quitar_el_voto(client, profe, al
     assert reverse("songs_ranking:remove_vote", args=[survey.pk]) in html
 
 
+def test_la_pagina_de_votacion_no_llama_a_spotify(client, profe, alumna, otro, monkeypatch):
+    """Con 80 canciones y una clase entera abriendo a la vez, una llamada por canción agota el cupo."""
+    # Se cuentan las llamadas en vez de lanzar un error: el código que había
+    # capturaba cualquier excepción, y un error aquí no habría delatado nada.
+    llamadas = []
+
+    def apuntar(url, *args, **kwargs):
+        llamadas.append(url)
+        raise ConnectionError("sin red en los tests")
+
+    monkeypatch.setattr("songs_ranking.spotify_client.requests.get", apuntar)
+    monkeypatch.setattr("songs_ranking.spotify_client.requests.post", apuntar)
+    survey = encuesta(profe, "voting")
+    song = cancion()
+    assert not song.preview_url
+    SongProposal.objects.create(survey=survey, song=song, participant=otro)
+    client.force_login(alumna)
+
+    respuesta = client.get(reverse("songs_ranking:voting_phase", args=[survey.pk]))
+
+    assert respuesta.status_code == 200
+    assert llamadas == []
+    assert f"open.spotify.com/embed/track/{song.spotify_id}" in respuesta.content.decode()
+
+
 @pytest.mark.parametrize("fase", [f for f in FASES if f != "voting"])
 def test_fuera_de_la_fase_de_votacion_no_se_quita_el_voto(client, profe, alumna, fase):
     survey = encuesta(profe, fase)
