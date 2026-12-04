@@ -1,0 +1,24 @@
+{
+  "_": [
+    "Catálogo de los rasgueos de ukelele de las fichas (fase 132). Lo lee el servidor",
+    "(musica/services/patrones.py: opciones, validación y lo que viaja al navegador);",
+    "el navegador no lo lleva dentro: recibe el texto del patrón con cada ejercicio.",
+    "",
+    "Un rasgueo es un compás escrito como la voz GU de la rejilla de ritmos",
+    "(static/js/src/ritmos.js): `v` abajo, `V` abajo con acento, `^` arriba, `x` rasgueo",
+    "apagado y `.` silencio. Los espacios no cuentan. En 4/4 valen 4, 8 o 16 pasos.",
+    "El test de ritmos.test.js lee cada uno con el analizador de la rejilla.",
+    "",
+    "`estilo` es opcional: un valor de la faceta `estilo:`. Se enseña como etiqueta",
+    "y enlaza a la unidad de ese estilo si hay una publicada.",
+    "",
+    "El orden es el del desplegable y el del libro: de más fácil a más difícil."
+  ],
+  "patrones": [
+    { "id": "negras", "nombre": "Cuatro negras hacia abajo", "compas": "4/4", "gu": "v v v v", "estilo": "rock" },
+    { "id": "negra-dos-corcheas", "nombre": "Negra y dos corcheas", "compas": "4/4", "gu": "v . v ^ v . v ^" },
+    { "id": "corcheas-acento", "nombre": "Corcheas con acento en 2 y 4", "compas": "4/4", "gu": "v ^ V ^ v ^ V ^", "estilo": "pop" },
+    { "id": "contratiempo", "nombre": "Contratiempo con apagado", "compas": "4/4", "gu": "x . v . x . v .", "estilo": "reggae" },
+    { "id": "isleno", "nombre": "Rasgueo isleño", "compas": "4/4", "gu": "v . v ^ . ^ v ^", "estilo": "calipso" }
+  ]
+}

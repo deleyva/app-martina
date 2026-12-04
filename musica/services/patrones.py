@@ -30,6 +30,10 @@ from functools import lru_cache
 from pathlib import Path
 
 RUTA_DEL_CATALOGO = Path(__file__).resolve().parent.parent / "patrones_piano.json"
+# Los rasgueos de ukelele (fase 132): otro catálogo, con las mismas tonalidades.
+RUTA_DE_LOS_RASGUEOS = Path(__file__).resolve().parent.parent / "patrones_rasgueo.json"
+PIANO, RASGUEO = "patron_piano", "patron_rasgueo"
+TIPOS_DE_PATRON = (PIANO, RASGUEO)
 
 MODO_DE_PARTIDA = "mayor"
 # Cómo se llama la escala de cada modo en un aviso, y su grupo en un desplegable.
@@ -61,9 +65,32 @@ def catalogo():
     return json.loads(RUTA_DEL_CATALOGO.read_text(encoding="utf-8"))
 
 
-def patrones():
+@lru_cache(maxsize=1)
+def catalogo_de_rasgueos():
+    return json.loads(RUTA_DE_LOS_RASGUEOS.read_text(encoding="utf-8"))
+
+
+def _del_catalogo(tipo=PIANO):
+    """Los patrones del catálogo de un tipo de ejercicio."""
+    return (catalogo_de_rasgueos() if tipo == RASGUEO else catalogo())["patrones"]
+
+
+def patrones(tipo=PIANO):
     """[(id, nombre)] en el orden del catálogo, de más fácil a más difícil."""
-    return [(p["id"], p["nombre"]) for p in catalogo()["patrones"]]
+    return [(p["id"], p["nombre"]) for p in _del_catalogo(tipo)]
+
+
+def patron_del_catalogo(clave, tipo=PIANO):
+    """La entrada entera de un patrón, o `{}`."""
+    for p in _del_catalogo(tipo):
+        if p["id"] == clave:
+            return p
+    return {}
+
+
+def estilo_del_patron(clave, tipo=PIANO):
+    """El estilo de un patrón («reggae»), o vacío: es opcional (fase 132)."""
+    return patron_del_catalogo(clave, tipo).get("estilo", "")
 
 
 def romanos(modo=MODO_DE_PARTIDA):
@@ -96,8 +123,8 @@ def modo_de(tonalidad):
     return MODO_DE_PARTIDA
 
 
-def nombre_del_patron(clave):
-    return dict(patrones()).get(clave, "")
+def nombre_del_patron(clave, tipo=PIANO):
+    return dict(patrones(tipo)).get(clave, "")
 
 
 def nombre_de_la_tonalidad(clave):
@@ -193,8 +220,8 @@ def _entero(valor, defecto, minimo, maximo):
     return max(minimo, min(n, maximo))
 
 
-def valor_de_patron(datos, anterior=None):
-    """El valor de un bloque `patron_piano` a partir de un formulario.
+def valor_de_patron(datos, anterior=None, tipo=PIANO):
+    """El valor de un bloque `patron_piano` (o `patron_rasgueo`) a partir de un formulario.
 
     Lo que el formulario no trae se queda como estaba en `anterior`. Lanza
     `PatronNoValido` si la progresión, el patrón o la tonalidad no valen: no se
@@ -202,8 +229,8 @@ def valor_de_patron(datos, anterior=None):
     """
     anterior = anterior or {}
 
-    patron = datos.get("patron") or anterior.get("patron") or patrones()[0][0]
-    if not nombre_del_patron(patron):
+    patron = datos.get("patron") or anterior.get("patron") or patrones(tipo)[0][0]
+    if not nombre_del_patron(patron, tipo):
         raise PatronNoValido(f"No hay ningún patrón «{patron}» en el catálogo.")
 
     tonalidad = datos.get("tonalidad") or anterior.get("tonalidad") or tonalidades()[0][0]
@@ -219,7 +246,7 @@ def valor_de_patron(datos, anterior=None):
     de_antes = grados_de(anterior) if intacta and modo != modo_de(anterior.get("tonalidad")) else []
     grados = de_antes or leer_progresion(progresion, modo)
 
-    return {
+    valor = {
         "titulo": (datos.get("titulo", anterior.get("titulo", "")) or "").strip()[:120],
         "progresion": escribir_progresion(grados, modo=modo),
         "patron": patron,
@@ -227,18 +254,23 @@ def valor_de_patron(datos, anterior=None):
         "tempo": _entero(
             datos.get("tempo"), anterior.get("tempo") or TEMPO_DE_PARTIDA, TEMPO_MINIMO, TEMPO_MAXIMO
         ),
-        "por_linea": _entero(datos.get("por_linea"), anterior.get("por_linea") or 0, POR_LINEA[0], POR_LINEA[-1]),
     }
+    # Los compases por línea son de la partitura: un rasgueo no los tiene.
+    if tipo == PIANO:
+        valor["por_linea"] = _entero(
+            datos.get("por_linea"), anterior.get("por_linea") or 0, POR_LINEA[0], POR_LINEA[-1]
+        )
+    return valor
 
 
-def titulo_de(valor):
+def titulo_de(valor, tipo=PIANO):
     """El nombre del ejercicio: su título, o «I – V – V – I»."""
     valor = valor or {}
     if valor.get("titulo"):
         return valor["titulo"]
     grados = grados_de(valor)
     if not grados:
-        return "Patrón de piano"
+        return "Rasgueo de ukelele" if tipo == RASGUEO else "Patrón de piano"
     return escribir_progresion(grados, " – ", modo_de(valor.get("tonalidad")))
 
 
@@ -257,4 +289,96 @@ def para_el_navegador(valor):
         "tonalidad": valor.get("tonalidad") or "",
         "tempo": _entero(valor.get("tempo"), TEMPO_DE_PARTIDA, TEMPO_MINIMO, TEMPO_MAXIMO),
         "porLinea": _entero(valor.get("por_linea"), 0, POR_LINEA[0], POR_LINEA[-1]),
+    }
+
+
+# --- Fase 132: acordes con nombre, rasgueos y el patrón dentro de una canción ---
+
+_LETRAS = "CDEFGAB"
+_NATURAL = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+_SUFIJO = {"mayor": "", "menor": "m", "disminuido": "dim"}
+
+
+def _tonalidad(clave):
+    for t in catalogo()["tonalidades"]:
+        if t["id"] == clave:
+            return t
+    return None
+
+
+def acordes_de(grados, tonalidad):
+    """`[1, 6, 4, 5]` en «C» → `["C", "Am", "F", "G"]`.
+
+    El nombre sale de la escala: cada grado lleva la letra que le toca, y la
+    alteración es la que haga falta para dar su nota. Así el cuarto de Fa mayor
+    es B♭ y no A♯. Se escriben como en un ChordPro (`Bb`, `F#m`, `Bdim`),
+    que es lo que entienden los diagramas.
+    """
+    t = _tonalidad(tonalidad)
+    if t is None:
+        return []
+    modo = catalogo()["modos"][t["modo"]]
+    letra0 = _LETRAS.index(t["letra"])
+    tonica = _NATURAL[t["letra"]] + t["alt"]
+    nombres = []
+    for g in grados:
+        letra = _LETRAS[(letra0 + g - 1) % 7]
+        nota = (tonica + modo["escala"][g - 1]) % 12
+        alt = (nota - _NATURAL[letra] + 6) % 12 - 6
+        nombres.append(letra + ("#" * alt if alt > 0 else "b" * -alt) + _SUFIJO[_tipo(modo["grados"][g - 1])])
+    return nombres
+
+
+# La armadura de cada tonalidad del catálogo, en quintas: 2 sostenidos son Re
+# mayor y Si menor. La de seis alteraciones se escribe con sostenidos.
+_QUINTAS = {
+    "mayor": {0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B", 6: "F#", -1: "F", -2: "Bb", -3: "Eb", -4: "Ab", -5: "Db", -6: "F#"},
+    "menor": {0: "Am", 1: "Em", 2: "Bm", 3: "F#m", 4: "C#m", 5: "G#m", 6: "D#m", -1: "Dm", -2: "Gm", -3: "Cm", -4: "Fm", -5: "Bbm", -6: "D#m"},
+}
+
+
+def tonalidad_de_armadura(quintas, modo):
+    """La tonalidad del catálogo con esa armadura y ese modo, o vacío."""
+    try:
+        return _QUINTAS[modo].get(int(quintas), "")
+    except (TypeError, ValueError, KeyError):
+        return ""
+
+
+def en_la_cancion(valor, quintas, tempo):
+    """El patrón de una ficha como se toca en una canción (fase 132).
+
+    Como guarda grados y no notas, llevarlo a la canción es cambiar dos datos:
+    la tonalidad pasa a ser la de la armadura de la canción **en el modo del
+    patrón** (una progresión mayor en una canción anotada en menor se toca en su
+    relativo mayor, que tiene la misma armadura) y el tempo, el de la canción.
+    Lo que la canción no dice se queda como está en la ficha.
+    """
+    valor = dict(valor or {})
+    tonalidad = tonalidad_de_armadura(quintas, modo_de(valor.get("tonalidad"))) if quintas is not None else ""
+    if tonalidad:
+        valor["tonalidad"] = tonalidad
+    if tempo:
+        valor["tempo"] = _entero(tempo, TEMPO_DE_PARTIDA, TEMPO_MINIMO, TEMPO_MAXIMO)
+    return valor
+
+
+def rasgueo_para_el_navegador(valor):
+    """Lo que `patron_rasgueo.js` necesita de un bloque guardado.
+
+    Los nombres de los acordes van para las doce tonalidades del modo del
+    patrón: transportar en la página es elegir otra lista, sin que el
+    navegador tenga que saber armonía.
+    """
+    valor = valor or {}
+    grados = grados_de(valor)
+    patron = patron_del_catalogo(valor.get("patron"), RASGUEO)
+    modo = modo_de(valor.get("tonalidad"))
+    return {
+        "grados": escribir_progresion(grados, modo=modo).split() if grados else [],
+        "gu": patron.get("gu", ""),
+        "compas": patron.get("compas", "4/4"),
+        "tonalidad": valor.get("tonalidad") or "",
+        "tempo": _entero(valor.get("tempo"), TEMPO_DE_PARTIDA, TEMPO_MINIMO, TEMPO_MAXIMO),
+        "acordes": {clave: acordes_de(grados, clave) for clave, _ in tonalidades(modo)},
     }

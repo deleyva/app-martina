@@ -284,7 +284,37 @@ class PatronPianoBlock(StructBlock):
         label = "Patrón de piano"
 
 
-TIPOS_DE_EJERCICIO = ("audiometrico", "dictado_abc", "dictado_imagen", "patron_piano")
+class PatronRasgueoBlock(StructBlock):
+    """Un rasgueo de ukelele sobre una progresión (fase 132).
+
+    Gemelo de `PatronPianoBlock`: guarda la progresión en grados, el patrón (un
+    identificador de `musica/patrones_rasgueo.json`), la tonalidad y el tempo.
+    Los acordes, sus diagramas y la rejilla de flechas se calculan al pintar
+    (`static/js/src/patron_rasgueo.js`).
+    """
+
+    titulo = CharBlock(max_length=120, required=False)
+    progresion = CharBlock(max_length=120, help_text="Un acorde por compás, en grados: I IV I V")
+    patron = CharBlock(max_length=40, help_text="Identificador del catálogo: negras, contratiempo, isleno…")
+    tonalidad = CharBlock(max_length=4, default="C", help_text="C, G, F, Am…")
+    tempo = IntegerBlock(default=80, min_value=40, max_value=200)
+
+    def clean(self, value):
+        from musica.services import patrones
+
+        limpio = super().clean(value)
+        try:
+            limpio.update(patrones.valor_de_patron(dict(limpio), tipo=patrones.RASGUEO))
+        except patrones.PatronNoValido as e:
+            raise StructBlockValidationError(non_block_errors=[str(e)]) from None
+        return limpio
+
+    class Meta:
+        icon = "media"
+        label = "Rasgueo de ukelele"
+
+
+TIPOS_DE_EJERCICIO = ("audiometrico", "dictado_abc", "dictado_imagen", "patron_piano", "patron_rasgueo")
 
 
 class SlideBlock(StructBlock):
@@ -320,6 +350,7 @@ class DictadoPage(Page):
             ("dictado_abc", DictadoAbcBlock()),
             ("dictado_imagen", DictadoImagenBlock()),
             ("patron_piano", PatronPianoBlock()),
+            ("patron_rasgueo", PatronRasgueoBlock()),
         ],
         blank=True,
         help_text=(
@@ -341,6 +372,11 @@ class DictadoPage(Page):
         vacía o mezclada sigue siendo «de audición», como hasta ahora.
         """
         return {b.block_type for b in self.content} == {"patron_piano"}
+
+    @property
+    def es_ficha_de_ukelele(self):
+        """¿Todo lo que tiene son rasgueos de ukelele? (fase 132). Como la de piano."""
+        return {b.block_type for b in self.content} == {"patron_rasgueo"}
 
     # Fase 112: el material de una ficha nueva son sus ejercicios, uno a uno
     # (`material_por_ejercicio`); solo la ficha antigua de bloques sueltos se
@@ -2715,6 +2751,13 @@ class EjercicioDeFicha(models.Model):
             patron = patrones.nombre_del_patron(valor.get("patron"))
             tipo = f"Patrón de piano · {patron}" if patron else "Patrón de piano"
             return "🎹", f"{self.ficha.title} · {numero} · {patrones.titulo_de(valor)}", tipo
+        if bloque.block_type == "patron_rasgueo":
+            from musica.services import patrones
+
+            patron = patrones.nombre_del_patron(valor.get("patron"), patrones.RASGUEO)
+            tipo = f"Rasgueo de ukelele · {patron}" if patron else "Rasgueo de ukelele"
+            nombre = patrones.titulo_de(valor, patrones.RASGUEO)
+            return "🎸", f"{self.ficha.title} · {numero} · {nombre}", tipo
         if bloque.block_type == "audiometrico":
             from musica.services.audicion import etiqueta_de_cents
 
@@ -2746,6 +2789,8 @@ class EjercicioDeFicha(models.Model):
         bloque, _ = self.bloque_y_numero()
         if bloque is not None and bloque.block_type == "patron_piano":
             return "Patrón de piano", "🎹"
+        if bloque is not None and bloque.block_type == "patron_rasgueo":
+            return "Rasgueo de ukelele", "🎸"
         return "Ejercicio de audición", "🎧"
 
     def __str__(self):
@@ -2755,6 +2800,61 @@ class EjercicioDeFicha(models.Model):
         """La ficha, con el ejercicio a la vista."""
         url = self.ficha.get_url()
         return f"{url}#ej-{self.bloque_id}" if url else None
+
+
+class PatronDeCancion(models.Model):
+    """Un patrón de una ficha, enlazado a una canción que lo usa (fase 132).
+
+    Es el dato de los libros por progresiones, y vale en los dos sentidos: la
+    ficha enseña debajo de cada patrón las canciones que lo usan, y el artículo
+    de la canción enseña «Para tocarla» con sus patrones, escritos en su
+    tonalidad. Un «fragmento» es esto: un patrón, una canción y el nombre de la
+    sección, como texto, porque las secciones de una canción no tienen
+    identificador guardado.
+    """
+
+    cancion = models.ForeignKey(
+        "musica.RecursoPage",
+        on_delete=models.CASCADE,
+        related_name="patrones_enlazados",
+        verbose_name="Canción",
+    )
+    ejercicio = models.ForeignKey(
+        EjercicioDeFicha,
+        on_delete=models.CASCADE,
+        related_name="canciones_enlazadas",
+        verbose_name="Patrón",
+    )
+    seccion = models.CharField("Sección", max_length=80, blank=True, help_text="Estribillo, estrofa, riff…")
+    es_meta = models.BooleanField(
+        "Canción de meta", default=False, help_text="La que el capítulo monta entera."
+    )
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "Patrón de una canción"
+        verbose_name_plural = "Patrones de canciones"
+        ordering = ["orden", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["cancion", "ejercicio"], name="patron_unico_por_cancion"),
+        ]
+
+    def __str__(self):
+        return f"{self.cancion.title} ← {self.ejercicio}"
+
+    def transporte(self):
+        """El valor del patrón como se toca en la canción, o `None` si ya no está.
+
+        La armadura y el tempo son los de la canción; el modo, el del patrón
+        (`musica.services.patrones.en_la_cancion`).
+        """
+        from musica.services import patrones
+
+        bloque, _ = self.ejercicio.bloque_y_numero()
+        if bloque is None or bloque.block_type not in patrones.TIPOS_DE_PATRON:
+            return None
+        cancion = self.cancion
+        return patrones.en_la_cancion(dict(bloque.value), cancion.key_fifths, cancion.tempo_bpm)
 
 
 def _ruta_de_pista(instancia, nombre_original):

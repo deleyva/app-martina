@@ -247,4 +247,4 @@ function diagrama(nombre, instrumento, indice, defs) {
     : `<figure class="cpd cpd-sin">${titulo}<span>sin diagrama</span></figure>`;
 }
 
-export { leerDefiniciones, cargarBase, diagrama, analizar, teclasPiano };
+export { leerDefiniciones, cargarBase, diagrama, analizar, teclasPiano, posicionDeBase, indexar };

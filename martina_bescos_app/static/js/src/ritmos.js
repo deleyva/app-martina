@@ -193,6 +193,8 @@ const CELDA = 46;      // ancho de un paso
 const FILA = 50;       // alto de una voz
 const ETIQUETA = 185;  // columna de la izquierda: icono + nombre («Palmada en el muslo» cabe)
 const CABECERA = 30;   // fila de la cuenta
+// Para quien pinta la rejilla fuera de aquí y mueve su cursor (patron_rasgueo.js, fase 132).
+export const GEOMETRIA = { ETIQUETA, CELDA };
 
 export function svgRitmo(patron, modo = "bateria") {
   const ancho = ETIQUETA + patron.pasos * CELDA;
@@ -416,7 +418,7 @@ const CSS = `
 .rt-error { border: 2px solid #dc2626; border-radius: 8px; padding: 8px 10px; color: #b91c1c; font: 14px system-ui, sans-serif; white-space: pre-line; }
 @media print { .rt-cabecera button, .rt-cabecera input, .rt-cabecera .rt-dato { display: none !important; } .rt-svg { max-width: 100% !important; } }
 `;
-function ponerEstilos() {
+export function ponerEstilos() {
   if (document.getElementById("rt-estilos")) return;
   const st = document.createElement("style");
   st.id = "rt-estilos";

@@ -115,3 +115,112 @@ def tonalidades_de_piano(como=None):
 def tonalidades_de_piano_por_modo():
     """[("Mayores", [(id, nombre), …]), ("Menores", […])] para el desplegable del editor."""
     return patrones.tonalidades_por_modo()
+
+
+# --- Rasgueos de ukelele, estilos y canciones enlazadas (fase 132) --------------
+
+
+@register.simple_tag
+def transportado(valor, transporte=None):
+    """El valor del bloque, o el mismo llevado a una canción si se pinta en su artículo."""
+    return transporte or valor
+
+
+@register.filter
+def rasgueo_json(valor):
+    """Lo que el navegador necesita de un bloque `patron_rasgueo`."""
+    return json.dumps(patrones.rasgueo_para_el_navegador(valor))
+
+
+@register.filter
+def nombre_del_rasgueo(clave):
+    return patrones.nombre_del_patron(clave, patrones.RASGUEO) or clave
+
+
+@register.simple_tag
+def patrones_de_rasgueo():
+    """[(id, nombre)] para el desplegable, de más fácil a más difícil."""
+    return patrones.patrones(patrones.RASGUEO)
+
+
+@register.simple_tag
+def estilo_del_patron(clave, tipo="patron_piano"):
+    """`{"nombre": "reggae", "url": …}` o vacío: el estilo es opcional.
+
+    `url` es la de la unidad publicada de ese estilo (`tipo:unidad` y
+    `estilo:<nombre>`), si la hay.
+    """
+    from musica.models import RecursoPage
+
+    nombre = patrones.estilo_del_patron(clave, tipo)
+    if not nombre:
+        return {}
+    unidad = (
+        RecursoPage.objects.live()
+        .filter(faceted_tags__name=f"estilo:{nombre}")
+        .filter(faceted_tags__name="tipo:unidad")
+        .first()
+    )
+    return {"nombre": nombre, "url": unidad.url if unidad else ""}
+
+
+@register.simple_tag
+def canciones_del_ejercicio(ficha, bloque_id):
+    """Los enlaces de un patrón con sus canciones, la de meta primero."""
+    from musica.models import PatronDeCancion
+
+    return list(
+        PatronDeCancion.objects.filter(ejercicio__ficha_id=ficha.pk, ejercicio__bloque_id=bloque_id)
+        .select_related("cancion")
+        .order_by("-es_meta", "cancion__title")
+    )
+
+
+@register.simple_tag
+def canciones_enlazables():
+    """[(pk, título)] de las canciones publicadas: las que tienen letra con acordes."""
+    from musica.models import RecursoPage
+
+    return list(RecursoPage.objects.live().exclude(chordpro="").order_by("title").values_list("pk", "title"))
+
+
+@register.simple_tag(takes_context=True)
+def patrones_de_la_cancion(context, page):
+    """Lo que pinta «Para tocarla»: cada patrón enlazado, llevado a la canción.
+
+    No sale un enlace cuyo ejercicio se borró de la ficha, ni el de una ficha
+    sin publicar, ni el de una ficha que quien mira no puede ver (la de un
+    libro privado o protegido): la canción no es una puerta de atrás al libro.
+    """
+    from cms.visibilidad import check_page_visibility
+
+    request = context.get("request")
+    resultado = []
+    visibles = {}
+    for enlace in page.patrones_enlazados.select_related("ejercicio__ficha"):
+        ficha = enlace.ejercicio.ficha
+        transporte = enlace.transporte()
+        if transporte is None or not ficha.live:
+            continue
+        if ficha.pk not in visibles:
+            visibles[ficha.pk] = request is not None and check_page_visibility(ficha, request) is None
+        if visibles[ficha.pk]:
+            resultado.append({"enlace": enlace, "ficha": ficha, "transporte": transporte})
+    return resultado
+
+
+@register.simple_tag
+def patrones_enlazables():
+    """[(pk de EjercicioDeFicha, rótulo)] de todos los patrones de las fichas publicadas."""
+    from musica.models import DictadoPage
+
+    opciones = []
+    for ficha in DictadoPage.objects.live().order_by("title"):
+        tipos = {b.id: b.block_type for b in ficha.content}
+        if not set(tipos.values()) & set(patrones.TIPOS_DE_PATRON):
+            continue
+        for ejercicio in ficha.material_por_ejercicio():
+            if tipos.get(ejercicio.bloque_id) in patrones.TIPOS_DE_PATRON:
+                icono, titulo, tipo = ejercicio.describir()
+                opciones.append((ejercicio.pk, f"{icono} {titulo} ({tipo})"))
+    return opciones

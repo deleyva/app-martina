@@ -1,10 +1,10 @@
 ---
 slug: app-martina
-phase: complete
+phase: build
 progress: true
-iteration: 82
+iteration: 83
 principal_stated_goal: "Yo solo quiero añadir evidencias tal cual están diseñadas en la aplicación de Notas. Por favor, copiala. Usa en vez de HTMLX, usa, en fin, haz lo que sea, pero que sea igual visualmente. Me gusta mucho esa forma de calificar, esa aplicación que hicimos."
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # ISA — app-martina · Sistema de estudio de la biblioteca
@@ -7828,3 +7828,68 @@ La ficha
 
 - 2026-12-04 · Al empezar la reproducción, en el Chrome de Jesús el audio no arrancaba en ninguna página (un `AudioContext` nuevo no avanzaba su reloj); minutos después funcionaba solo. No era de la app y no se tocó nada por ello.
 - 2026-12-04 · Docker estaba parado: se arrancó Docker Desktop y el stack local para la prueba de C952.
+
+---
+
+## Fase 132 — Libros por progresiones: canciones y patrones enlazados en los dos sentidos, y el rasgueo de ukelele (2026-12-04) · CONSTRUIDA EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+**Goal (literal de Jesús, 2026-12-03):** «Ayúdame, por favor, a desarrollar libros de piano y ukelele con este enfoque. No sé si con artículos de canciones aparte e items de esos artículos relacionados en el libro de ukelele, o cómo, pero en realidad quiero menos libros y más concretos, con progresión por progresiones armónicas y, dentro de cada progresión, estudiar diferentes ritmos.» Y sobre el enlace: «Me gustaría poder enlazar canciones desde los libros de progresiones y music items de progresiones o patrones rítmicos desde los artículos de las canciones». Al índice propuesto, el 2026-12-04: «está genial el orden! me parece muy bien. Adelante».
+
+**Contexto.** Sale del punto 6 de «Lo siguiente» y de un chat de Jesús del 2-dic. Sus decisiones del 3-dic: cada capítulo es una progresión; lleva tres o cuatro fragmentos de canciones distintas y una canción «de meta» entera; piano y ukelele comparten el orden de progresiones, cada uno en su tonalidad; un patrón nuevo por capítulo; el estilo es una etiqueta del patrón; un libro por instrumento y los libros de canciones siguen; la banda queda fuera. El índice de los diez capítulos, con sus recuentos, está fuera del repo (en el ISA de la tarea, `20261203-libros-por-progresiones`).
+
+**Vision.** En la ficha de un capítulo, debajo de cada patrón, están las canciones que lo usan, con su sección («Estribillo») y una marca en la de meta; un clic lleva al artículo. En el artículo de la canción, un apartado «Para tocarla» enseña esos mismos patrones escritos en la tonalidad de la canción y a su tempo, y se pueden tocar allí. En el libro de ukelele, un patrón es un rasgueo: los acordes con su diagrama, la progresión compás a compás y la rejilla de flechas, que suena con los acordes de verdad.
+
+**Decisiones de diseño (mías; Jesús aprobó el plan, no el detalle):**
+- **El fragmento vive en la ficha, no en la canción.** Las secciones de una canción no tienen identificador guardado. Un fragmento es un ejercicio de la ficha enlazado a su canción, con la sección como texto.
+- **Un solo dato para los dos sentidos:** `PatronDeCancion` (canción, ejercicio, sección, si es la de meta, orden). Se crea desde la ficha o desde el artículo.
+- **En el artículo, el patrón se transporta solo:** como se guarda en grados, se pinta en la armadura de la canción (`key_fifths`), en el modo del patrón, y a su tempo. Si la canción no dice su tonalidad, sale como está en la ficha.
+- **El rasgueo es otro tipo de ejercicio**, con los mismos datos que el de piano (progresión, patrón, tonalidad, tempo) y un catálogo propio, `musica/patrones_rasgueo.json`. Lo pinta la rejilla de ritmos que ya había (voz `GU`) y los diagramas de `chords-db`; el sonido sale de los trastes del diagrama.
+- **El estilo es un campo opcional del patrón en el catálogo.** Se enseña como etiqueta, y enlaza a la unidad de ese estilo si hay una publicada.
+
+### Claims
+
+El enlace
+- [x] **C960** — Quien puede editar la ficha enlaza una canción a un patrón (con sección y «de meta») y la quita; la ficha lo enseña debajo del patrón con enlace al artículo. Una alumna y quien no ha entrado reciben 403 y nada cambia. *Falsador: pytest.*
+- [x] **C961** — Quien puede editar el artículo de la canción enlaza desde allí un patrón de cualquier ficha y lo quita; es el mismo dato que el de la ficha. *Falsador: pytest (se crea desde un lado y se ve desde el otro).*
+- [x] **C962** — El artículo de la canción enseña «Para tocarla» con cada patrón en la armadura y el tempo de la canción, en el modo del patrón; sin tonalidad en la canción, como está en la ficha. Sin enlaces, el apartado no sale. *Falsador: pytest sobre el HTML (los datos que recibe el navegador) + Chrome local, captura vista.*
+- [x] **C963** — Borrar el ejercicio de la ficha no rompe el artículo: el enlace huérfano no se pinta. *Falsador: pytest.*
+
+El rasgueo
+- [x] **C964** — El catálogo de rasgueos lo valida el mismo analizador de la rejilla: todos sus patrones se leen sin errores y llenan el compás. *Falsador: bun:test.*
+- [x] **C965** — Un bloque de rasgueo guarda progresión, patrón, tonalidad y tempo, con la misma lectura de la progresión que el de piano; lo que no vale no se guarda y la ficha dice por qué. Solo quien puede editar lo añade o lo cambia. *Falsador: pytest.*
+- [x] **C966** — Los acordes salen de los grados y la tonalidad con su nombre bien escrito (Do mayor I–vi–IV–V → C Am F G; Si menor i–v–iv → Bm F♯m Em; Fa mayor IV → B♭). *Falsador: pytest en las 24 tonalidades contra las notas del catálogo.*
+- [x] **C967** — En la página se ven los diagramas de ukelele, la progresión y la rejilla; al tocar, el compás que suena se marca y cada acorde suena con las notas de su diagrama. Cambiar la tonalidad cambia acordes y diagramas. *Falsador: bun:test (frecuencias de Do y Fa desde sus trastes) + Chrome local, capturas vistas y `AnalyserNode`.*
+- [x] **C968** — El rasgueo entra en libros, sesiones y bibliotecas como los demás ejercicios, con su nombre y su icono. *Falsador: pytest (`material_de`, `describir`, `tipo_e_icono`).*
+
+El estilo
+- [x] **C969** — Un patrón con estilo en el catálogo lo enseña como etiqueta en la ficha y en el artículo; con una unidad publicada de ese estilo, la etiqueta enlaza a ella. *Falsador: pytest.*
+
+Lo de siempre
+- [x] **C970** — La migración crea una tabla y cambia la definición del StreamField de la ficha, nada más; `makemigrations --check` limpio; los bundles al día con sus fuentes. *Falsador: el fichero de la migración + reconstruir y comparar.*
+- [x] **C971** — Capítulo 1 de cada libro montado en local: la ficha de piano y la de ukelele sobre un acorde, con We Will Rock You y Hollywood Swinging enlazadas. *Falsador: Chrome local, capturas vistas.*
+- [ ] **C972** — Probado en una clase. `[DEFERRED-VERIFY]` Es de Jesús.
+
+### Anti-claims
+
+- **Anti-A** — Los patrones de piano, los dictados y los tests audiométricos que ya había no cambian: sus suites en verde y la huella de la fase 130 intacta.
+- **Anti-B** — Los artículos de canción sin enlaces se ven igual que antes.
+- **Anti-C** — Ni push, ni despliegue, ni contenido en producción hasta que Jesús lo diga.
+- **Anti-D** — Ninguna librería nueva.
+- **Anti-E** — En cada commit, solo los ficheros de la fase: ni `package-lock.json` ni `sesion.key`.
+
+### Fuera de alcance
+
+- Arpegios con los dedos (el patrón del capítulo 6) y la guitarra: la rejilla solo sabe rasgueos.
+- El V mayor en menor y las séptimas (capítulos 9 y 10).
+- Una página que liste canciones por progresión, y secciones direccionables dentro de la canción.
+- Los capítulos 2 a 10: dependen de la prueba en clase del 1.
+
+### Log
+- 2026-12-04 · **Antes de abrir:** `git fetch`, rama al día con `origin/main` (`0dee0c7`), fases 130 y 131 cerradas y desplegadas, árbol limpio salvo `package-lock.json` y `sesion.key`, que no son de esta fase.
+- 2026-12-04 · **Evidencia.** `pytest musica my_library clases`: 870 en verde más la que faltaba, arreglada y repetida (`test_progresiones.py` + `test_patrones.py`, 64 en verde); `bun test` de `static/js/src`: 207 en verde; `makemigrations --check`: sin cambios; migración `0019_fase_132` (AlterField del StreamField, CreateModel y su restricción única). C960–C963, C965, C966, C968 y C969 por `musica/test_progresiones.py`; C964 por `patron_rasgueo.test.js`.
+- 2026-12-04 · **C967 y C962 en Chrome, contra local**, con una cuenta de prueba local: la ficha de ukelele pinta diagrama, cuatro compases y rejilla; al tocar el ejercicio a 81 marca «Compás 2 de 4 · C», los rasgueos salen cada 0,741 s y las cuerdas a 392, 262, 330 y 523 Hz (sol, do, mi y do agudo: las del diagrama de Do). En el artículo de We Will Rock You, «Para tocarla» enseña el patrón de piano y el rasgueo en La mayor a 81, sin formularios de editar ni lista de canciones. Sin errores nuevos en la consola (los que hay son de ficheros que la copia local no tiene).
+- 2026-12-04 · **C971.** En local: libros privados «Piano por progresiones» (1072) y «Ukelele por progresiones» (1074), cada uno con la ficha «1 · Un acorde: Do» (1073 y 1075): la progresión en la mano a 60, We Will Rock You a 81 (de meta) y Hollywood Swinging a 112, enlazadas a sus artículos (869 y 906). **La base local no tiene el libro 1055 de producción**: allí el capítulo de piano irá en el 1055 y el de ukelele en un libro nuevo, cuando Jesús diga.
+- 2026-12-04 · **Dos cosas que aprendió la obra.** (1) «negras» existe en los dos catálogos: los identificadores van por tipo, y cada editor solo toca su tipo (404 si no). (2) Una ficha solo de rasgueos se rotulaba «Ficha de audición» en el índice del libro: ahora «Ficha de ukelele», 🎸. Una prueba antigua contaba los desplegables de tonalidad de quien edita (2) y ahora hay 3 por el formulario nuevo: recuento actualizado, no relajado.
+- 2026-12-04 · **Un patrón de un libro privado no sale en la canción** a quien no puede ver el libro (`check_page_visibility` por ficha): la canción no es una puerta de atrás. Con los libros privados, hoy «Para tocarla» solo la ve Jesús; el alumnado la verá cuando publique los libros.
+- 2026-12-04 · **Para oído de Jesús:** We Will Rock You tiene armadura de tres sostenidos, así que «Para tocarla» la escribe en La mayor, pero su letra lleva Em, G, D y C. Si el fragmento de un acorde no es en La, se corrige la armadura del artículo o se cambia la canción de meta.
+- 2026-12-04 · **Pendiente:** C838 (reescribir la ficha 1056 de Levitating como i–v–iv–i en Si menor) es contenido de producción: va con el despliegue. C972 es de Jesús.

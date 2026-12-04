@@ -7,7 +7,7 @@ herramientas de autoria, asi que necesitan ruta propia.
 
 from django.urls import path
 
-from musica import audicion, letras, pistas, recortador, servido
+from musica import audicion, enlaces, letras, pistas, recortador, servido
 
 app_name = "musica"
 
@@ -58,6 +58,21 @@ urlpatterns = [
         audicion.editar_patron,
         name="editar_patron",
     ),
+    # Rasgueos de ukelele (fase 132).
+    path("fichas/<int:page_id>/rasgueo/", audicion.anadir_rasgueo, name="anadir_rasgueo"),
+    path(
+        "fichas/<int:page_id>/ejercicios/<str:bloque_id>/rasgueo/",
+        audicion.editar_rasgueo,
+        name="editar_rasgueo",
+    ),
+    # Canciones y patrones enlazados en los dos sentidos (fase 132).
+    path(
+        "fichas/<int:page_id>/ejercicios/<str:bloque_id>/canciones/",
+        enlaces.enlazar_cancion,
+        name="enlazar_cancion",
+    ),
+    path("canciones/<int:page_id>/patrones/", enlaces.enlazar_patron, name="enlazar_patron"),
+    path("enlaces/<int:pk>/quitar/", enlaces.quitar_enlace, name="quitar_enlace"),
     # Pistas de práctica del visor ChordPro (fase 82). El audio solo sale por
     # aquí: nginx cierra /media/pistas_practica/.
     path("pistas/recurso/<int:page_id>/subir/", pistas.pista_subir, name="pista_subir"),

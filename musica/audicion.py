@@ -239,40 +239,63 @@ def _no_guardado(request, ficha, donde, error):
     )
 
 
-@require_POST
-def anadir_patron(request, page_id):
+def _anadir_patron(request, page_id, tipo):
     ficha, error = _ficha_editable(request, page_id)
     if error:
         return error
+    # Cada formulario de añadir enseña su propio aviso: «nuevo» es el del piano.
+    donde = "nuevo" if tipo == patrones.PIANO else "nuevo-rasgueo"
     try:
-        valor = patrones.valor_de_patron(request.POST)
+        valor = patrones.valor_de_patron(request.POST, tipo=tipo)
     except patrones.PatronNoValido as e:
-        return _no_guardado(request, ficha, "nuevo", e)
-    audicion.anadir(ficha, "patron_piano", valor)
+        return _no_guardado(request, ficha, donde, e)
+    audicion.anadir(ficha, tipo, valor)
     audicion.guardar(ficha, request.user)
     return _responder(request, ficha)
 
 
-@require_POST
-def editar_patron(request, page_id, bloque_id):
+def _editar_patron(request, page_id, bloque_id, tipo):
     ficha, error = _ficha_editable(request, page_id)
     if error:
         return error
     try:
-        # Solo un patrón: con el `id` de un dictado, esto le dejaría dentro
-        # los datos de un patrón.
-        if audicion.tipo_de(ficha, bloque_id) != "patron_piano":
+        # Solo un patrón de su tipo: con el `id` de un dictado (o de un patrón
+        # de piano, si esto es un rasgueo), le dejaría dentro datos que no son suyos.
+        if audicion.tipo_de(ficha, bloque_id) != tipo:
             raise audicion.EjercicioNoEncontrado(bloque_id)
         anterior = audicion.valor_crudo(ficha, bloque_id)
     except audicion.EjercicioNoEncontrado:
         return HttpResponseNotFound("Ese patrón ya no está en la ficha.")
     try:
-        valor = patrones.valor_de_patron(request.POST, anterior)
+        valor = patrones.valor_de_patron(request.POST, anterior, tipo=tipo)
     except patrones.PatronNoValido as e:
         return _no_guardado(request, ficha, bloque_id, e)
     audicion.reemplazar(ficha, bloque_id, valor)
     audicion.guardar(ficha, request.user)
     return _responder(request, ficha)
+
+
+@require_POST
+def anadir_patron(request, page_id):
+    return _anadir_patron(request, page_id, patrones.PIANO)
+
+
+@require_POST
+def editar_patron(request, page_id, bloque_id):
+    return _editar_patron(request, page_id, bloque_id, patrones.PIANO)
+
+
+# Rasgueos de ukelele (fase 132): el mismo camino, con su catálogo.
+
+
+@require_POST
+def anadir_rasgueo(request, page_id):
+    return _anadir_patron(request, page_id, patrones.RASGUEO)
+
+
+@require_POST
+def editar_rasgueo(request, page_id, bloque_id):
+    return _editar_patron(request, page_id, bloque_id, patrones.RASGUEO)
 
 
 # --- Grabaciones y dictados con imagen (fase 111, tramo 3) --------------------

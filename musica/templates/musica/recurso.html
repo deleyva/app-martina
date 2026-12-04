@@ -675,6 +675,9 @@
     {# Tag autocomplete JS (shared with /resources) #}
     {% include "cms/_tag_autocomplete.html" %}
 
+    {# Fase 132: los patrones de los libros por progresiones que usa esta canción #}
+    {% include "musica/partials/para_tocarla.html" %}
+
     {# Sin adjuntos, la letra con acordes abre su propia sección Resources #}
     {% if not page.attachments and page.chordpro and user.is_authenticated %}
     <div class="mt-8 mb-8">

@@ -1,0 +1,80 @@
+{% load static audicion_tags %}
+{% comment %}
+Un rasgueo de ukelele (fase 132): los acordes con su diagrama, la progresión
+compás a compás y un compás de flechas. Aquí no hay acordes escritos:
+`rasgueo_json` los saca de los grados y la tonalidad, y `patron_rasgueo.js` los
+pinta con los diagramas y la rejilla de ritmos que ya había, y los toca.
+
+La tonalidad y el tempo de arriba son de quien mira y no se guardan. Con
+`puede_editar`, debajo va el formulario que sí guarda. Con `transporte` (el
+patrón pintado en el artículo de una canción) sale en la tonalidad y al tempo
+de esa canción.
+{% endcomment %}
+{% transportado b transporte as b %}
+{% tonalidades_de_piano b.tonalidad as tonalidades %}
+{% estilo_del_patron b.patron "patron_rasgueo" as estilo %}
+<div class="fa-patron fa-rasgueo" data-patron-rasgueo="{{ b|rasgueo_json }}"
+     data-db-ukelele="{% static 'vendor/chords-db/ukulele.json' %}">
+    <div class="fa-distancia">{{ b|progresion_legible }} · {{ b.patron|nombre_del_rasgueo }}{% include "musica/partials/_estilo.html" %}</div>
+    <div class="fa-controles">
+        <button type="button" class="btn btn-sm btn-primary" data-pr-tocar>▶ Tocar</button>
+        <button type="button" class="btn btn-sm" data-pr-parar hidden>■ Parar</button>
+        <label class="fa-pp-campo">Tonalidad
+            <select data-pr-tonalidad class="select select-bordered select-sm" autocomplete="off">
+                {% for clave, nombre in tonalidades %}
+                <option value="{{ clave }}" {% if b.tonalidad == clave %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="fa-pp-campo">Negra =
+            <input type="number" data-pr-tempo value="{{ b.tempo }}" min="40" max="200" step="4" autocomplete="off" class="input input-bordered input-sm fa-num">
+        </label>
+    </div>
+    <div class="fa-estado" data-pr-estado aria-live="polite"></div>
+    <div class="cpd-tira" data-pr-diagramas></div>
+    <div class="fa-pr-compases" data-pr-compases></div>
+    <div class="rt-rejilla" data-pr-rejilla></div>
+
+    {% if puede_editar and modo != "clase" %}
+    <details class="fa-editar" {% if no_guardado.donde == bloque_id %}open{% endif %}>
+        <summary>✎ Editar el rasgueo</summary>
+        <form class="fa-form-dictado"
+              hx-post="{% url 'musica:editar_rasgueo' ficha.pk bloque_id %}"
+              hx-target="#ficha-{{ ficha.pk }}" hx-swap="outerHTML">
+            {% csrf_token %}
+            {% if no_guardado.donde == bloque_id %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
+            <div class="fa-campos">
+                <label>Progresión
+                    <input type="text" name="progresion" maxlength="120" spellcheck="false" autocapitalize="off" autocomplete="off"
+                           value="{% if no_guardado.donde == bloque_id %}{{ no_guardado.intento.progresion }}{% else %}{{ b.progresion }}{% endif %}"
+                           class="input input-bordered input-sm fa-pp-progresion">
+                </label>
+                <label>Rasgueo
+                    <select name="patron" class="select select-bordered select-sm">
+                        {% patrones_de_rasgueo as rasgueos %}
+                        {% for clave, nombre in rasgueos %}
+                        <option value="{{ clave }}" {% if b.patron == clave %}selected{% endif %}>{{ nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Tonalidad
+                    <select name="tonalidad" class="select select-bordered select-sm">
+                        {% tonalidades_de_piano_por_modo as grupos %}
+                        {% for grupo, las_del_grupo in grupos %}
+                        <optgroup label="{{ grupo }}">
+                            {% for clave, nombre in las_del_grupo %}
+                            <option value="{{ clave }}" {% if b.tonalidad == clave %}selected{% endif %}>{{ nombre }}</option>
+                            {% endfor %}
+                        </optgroup>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Negra = <input type="number" name="tempo" value="{{ b.tempo }}" min="40" max="200" class="input input-bordered input-sm fa-num"></label>
+                <label>Título <input type="text" name="titulo" value="{{ b.titulo }}" maxlength="120" class="input input-bordered input-sm"></label>
+            </div>
+            <div class="fa-distancia">Un acorde por compás, en grados: I IV I V o 1 4 1 5. El tipo de cada acorde lo pone la tonalidad.</div>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+        </form>
+    </details>
+    {% endif %}
+</div>

@@ -12,9 +12,12 @@ patrones que la llevan) de arriba son de quien mira y no se guardan. Con `puede_
 Quien mira transporta dentro del modo del patrón (las doce mayores o las doce
 menores); quien edita elige entre las veinticuatro, y con la tonalidad, el modo.
 {% endcomment %}
+{% comment %}Fase 132: con `transporte` (el patrón pintado en el artículo de una canción) sale en la tonalidad y al tempo de esa canción.{% endcomment %}
+{% transportado b transporte as b %}
 {% tonalidades_de_piano b.tonalidad as tonalidades %}
+{% estilo_del_patron b.patron as estilo %}
 <div class="fa-patron" data-patron-piano="{{ b|patron_json }}">
-    <div class="fa-distancia">{{ b|progresion_legible }} · {{ b.patron|nombre_del_patron }}</div>
+    <div class="fa-distancia">{{ b|progresion_legible }} · {{ b.patron|nombre_del_patron }}{% include "musica/partials/_estilo.html" %}</div>
     <div class="fa-controles">
         <button type="button" class="btn btn-sm btn-primary" data-pp-tocar>▶ Tocar</button>
         <button type="button" class="btn btn-sm" data-pp-parar hidden>■ Parar</button>

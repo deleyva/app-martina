@@ -1,0 +1,51 @@
+{% load audicion_tags letras_tags %}
+{% comment %}
+«Para tocarla» (fase 132): los patrones de las fichas enlazados a esta canción,
+cada uno escrito en la armadura y al tempo de la canción. Es el otro sentido
+del enlace que la ficha enseña como «Canciones».
+
+Sin enlaces no sale nada, salvo a quien puede editar la canción, que ve el
+formulario para enlazar el primero. Un patrón de una ficha que quien mira no
+puede ver (un libro privado) no sale.
+{% endcomment %}
+{% patrones_de_la_cancion page as patrones %}
+{% if patrones or page.chordpro and page|editable_por:request.user %}
+<div id="para-tocarla" class="mt-8 mb-8">
+    <h2 class="text-xl font-bold mb-4">Para tocarla</h2>
+    {% for p in patrones %}
+    <div class="card bg-base-100 shadow-xl mb-6">
+        <div class="card-body p-4">
+            <div class="flex items-center gap-2 flex-wrap mb-2 text-sm">
+                {% if p.enlace.seccion %}<span class="badge badge-outline">{{ p.enlace.seccion }}</span>{% endif %}
+                <a class="link mr-auto" href="{{ p.enlace.ejercicio.get_url }}">Abrir en «{{ p.ficha.title }}»</a>
+                {% if page|editable_por:request.user %}
+                <form method="post" action="{% url 'musica:quitar_enlace' p.enlace.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="desde" value="cancion">
+                    <button type="submit" class="btn btn-ghost btn-xs" title="Quitar este patrón de la canción">× Quitar</button>
+                </form>
+                {% endif %}
+            </div>
+            {% include "musica/partials/ficha.html" with ficha=p.ficha solo=p.enlace.ejercicio.bloque_id modo="pagina" puede_editar=False transporte=p.transporte %}
+        </div>
+    </div>
+    {% endfor %}
+    {% if page|editable_por:request.user %}
+    <details class="mb-4">
+        <summary class="cursor-pointer text-sm opacity-80">＋ Enlazar un patrón de un libro</summary>
+        <form method="post" action="{% url 'musica:enlazar_patron' page.pk %}" class="flex flex-wrap items-center gap-2 mt-2">
+            {% csrf_token %}
+            <select name="ejercicio" class="select select-bordered select-sm" required>
+                <option value="">Elige un patrón…</option>
+                {% patrones_enlazables as opciones %}
+                {% for pk, rotulo in opciones %}
+                <option value="{{ pk }}">{{ rotulo }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="seccion" maxlength="80" placeholder="Sección: Estribillo" class="input input-bordered input-sm">
+            <button type="submit" class="btn btn-primary btn-sm">Enlazar</button>
+        </form>
+    </details>
+    {% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,50 @@
+{% load audicion_tags wagtailcore_tags %}
+{% comment %}
+Las canciones que usan un patrón (fase 132), debajo de él en la ficha. Cada
+una enlaza a su artículo; la de meta, la que el capítulo monta entera, va
+primero y marcada. Con `puede_editar`, se enlazan y se quitan aquí mismo.
+{% endcomment %}
+{% canciones_del_ejercicio ficha bloque_id as enlaces %}
+{% if enlaces or puede_editar and modo != "clase" %}
+<div class="fa-canciones">
+    {% if enlaces %}
+    <span class="fa-canciones-titulo">Canciones</span>
+    <ul>
+        {% for enlace in enlaces %}
+        <li>
+            {% if enlace.es_meta %}<span class="fa-meta" title="La canción de meta: la que se monta entera">★</span>{% endif %}
+            <a href="{% pageurl enlace.cancion %}#para-tocarla">{{ enlace.cancion.title }}</a>{% if enlace.seccion %} <span class="fa-seccion">· {{ enlace.seccion }}</span>{% endif %}
+            {% if puede_editar and modo != "clase" %}
+            <button type="button" class="btn btn-ghost btn-xs" title="Quitar esta canción del patrón"
+                    hx-post="{% url 'musica:quitar_enlace' enlace.pk %}"
+                    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                    hx-target="#ficha-{{ ficha.pk }}" hx-swap="outerHTML">×</button>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if puede_editar and modo != "clase" %}
+    <details class="fa-enlazar">
+        <summary>＋ Enlazar una canción</summary>
+        <form class="fa-campos"
+              hx-post="{% url 'musica:enlazar_cancion' ficha.pk bloque_id %}"
+              hx-target="#ficha-{{ ficha.pk }}" hx-swap="outerHTML">
+            {% csrf_token %}
+            <label>Canción
+                <select name="cancion" class="select select-bordered select-sm" required>
+                    <option value="">Elige…</option>
+                    {% canciones_enlazables as canciones %}
+                    {% for pk, titulo in canciones %}
+                    <option value="{{ pk }}">{{ titulo }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>Sección <input type="text" name="seccion" maxlength="80" placeholder="Estribillo" class="input input-bordered input-sm"></label>
+            <label class="fa-yo"><input type="checkbox" name="es_meta" value="1"> Canción de meta</label>
+            <button type="submit" class="btn btn-primary btn-sm">Enlazar</button>
+        </form>
+    </details>
+    {% endif %}
+</div>
+{% endif %}

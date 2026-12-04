@@ -628,10 +628,11 @@ class FichaDePianoTest(TestCase):
 
         # Quien edita: en el formulario de añadir y en el de cada patrón, las 24 en dos grupos.
         html = self._get(menor.url, self.profe)
-        self.assertEqual(html.count('<optgroup label="Mayores">'), 2)
-        self.assertEqual(html.count('<optgroup label="Menores">'), 2)
+        # Tres desde la fase 132: el formulario de añadir un rasgueo de ukelele también las ofrece.
+        self.assertEqual(html.count('<optgroup label="Mayores">'), 3)
+        self.assertEqual(html.count('<optgroup label="Menores">'), 3)
         self.assertEqual(html.count('<option value="Bm" selected>Si menor</option>'), 2)  # el de quien mira y el del editor
-        self.assertEqual(html.count('value="D"'), 2)  # Re mayor, solo en los dos de editar
+        self.assertEqual(html.count('value="D"'), 3)  # Re mayor, solo en los tres formularios de quien edita
         self.assertIn('value="i v iv i"', html)
         self.assertIn("en una menor, i ii° III iv v VI VII", html)
         self.assertNotIn("{#", html)

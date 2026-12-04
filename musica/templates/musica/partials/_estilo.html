@@ -1,0 +1,1 @@
+{% comment %}La etiqueta de estilo de un patrón (fase 132). Enlaza a la unidad de ese estilo si hay una publicada.{% endcomment %}{% if estilo.nombre %} · {% if estilo.url %}<a class="fa-estilo" href="{{ estilo.url }}">{{ estilo.nombre }}</a>{% else %}<span class="fa-estilo">{{ estilo.nombre }}</span>{% endif %}{% endif %}
