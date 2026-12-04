@@ -254,7 +254,7 @@ def test_la_pagina_de_votacion_no_llama_a_spotify(client, profe, alumna, otro, m
 
     assert respuesta.status_code == 200
     assert llamadas == []
-    assert f"open.spotify.com/embed/track/{song.spotify_id}" in respuesta.content.decode()
+    assert f'data-spotify-track="{song.spotify_id}"' in respuesta.content.decode()
 
 
 @pytest.mark.parametrize("fase", [f for f in FASES if f != "voting"])
@@ -412,22 +412,65 @@ def test_la_migracion_oculta_las_terminadas_y_solo_esas(profe):
 # --- El reproductor de Spotify -----------------------------------------------
 
 
-def test_todos_los_reproductores_de_spotify_redondean_como_spotify():
-    """Spotify redondea su reproductor a 12 px por dentro del iframe: un iframe
-    con menos radio, o sin él, deja ver sus esquinas blancas (fase 121)."""
+def test_ninguna_plantilla_carga_el_reproductor_de_spotify_sin_que_se_pulse():
+    """Cada reproductor incrustado es una página de Spotify. Con 86 canciones y
+    una clase votando a la vez desde la IP del centro, Spotify contestó 429
+    (2026-12-04). Las plantillas solo pintan la tarjeta; el iframe lo pone
+    `reproductor_js.html` al pulsarla."""
     import re
     from pathlib import Path
 
     plantillas = Path(__file__).parent / "templates"
-    iframes = [
-        (ruta.name, etiqueta)
-        for ruta in plantillas.rglob("*.html")
-        for etiqueta in re.findall(r"<iframe[^>]*open\.spotify\.com/embed[^>]*>", ruta.read_text(), re.S)
-    ]
-    assert len(iframes) == 4
-    for nombre, etiqueta in iframes:
-        assert 'style="border-radius:12px"' in etiqueta, nombre
-        assert "rounded-" not in etiqueta, nombre
+    textos = {ruta.name: ruta.read_text() for ruta in plantillas.rglob("*.html")}
+
+    for nombre, texto in textos.items():
+        assert not re.search(r"<iframe[^>]*spotify", texto, re.S), nombre
+
+    tarjeta = '{% include "songs_ranking/partials/reproductor.html"'
+    usos = {
+        nombre: texto.count(tarjeta)
+        for nombre, texto in textos.items()
+        if tarjeta in texto and nombre != "reproductor.html"  # su comentario de uso
+    }
+    assert usos == {"voting_phase.html": 1, "song_results.html": 1, "results.html": 2}
+
+    # Quien pinta tarjetas lleva el script que las convierte en reproductor.
+    # La búsqueda se incrusta en la pantalla de proponer, que es quien lo lleva.
+    script = '{% include "songs_ranking/partials/reproductor_js.html" %}'
+    for nombre in ("voting_phase.html", "results.html", "proposal_phase.html"):
+        assert textos[nombre].count(script) == 1, nombre
+
+    # Spotify redondea su reproductor a 12 px: con menos se ven esquinas (fase 121).
+    assert "border-radius:12px" in textos["reproductor.html"]
+    assert "borderRadius = '12px'" in textos["reproductor_js.html"]
+    assert "border-radius:12px" in textos["reproductor_js.html"]
+
+
+def test_la_votacion_no_carga_ningun_reproductor_al_abrirse(client, profe, alumna, otro):
+    survey = encuesta(profe, "voting")
+    for n in range(1, 31):
+        SongProposal.objects.create(survey=survey, song=cancion(n), participant=otro)
+    client.force_login(alumna)
+
+    html = client.get(reverse("songs_ranking:voting_phase", args=[survey.pk])).content.decode()
+
+    assert "<iframe" not in html
+    assert html.count("data-spotify-track=") == 30
+    assert html.count("open.spotify.com/embed/iframe-api") == 1
+
+
+def test_los_resultados_no_cargan_ningun_reproductor_al_abrirse(client, profe, otro):
+    survey = encuesta(profe, "completed")
+    for n in range(1, 6):
+        song = cancion(n)
+        SongProposal.objects.create(survey=survey, song=song, participant=otro)
+        Vote.objects.create(survey=survey, song=song, voter=otro)
+    client.force_login(profe)
+
+    html = client.get(reverse("songs_ranking:results", args=[survey.pk])).content.decode()
+
+    assert "<iframe" not in html
+    assert "data-spotify-track=" in html
 
 
 # --- Lo propuesto, quién lo propuso y quién vota (fase 128) -----------------

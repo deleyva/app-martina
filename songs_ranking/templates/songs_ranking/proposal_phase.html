@@ -121,6 +121,7 @@
 {% endblock content %}
 
 {% block inline_javascript %}
+{% include "songs_ranking/partials/reproductor_js.html" %}
 {{ block.super }}
 <script>
   // Al añadir o quitar una propuesta, el servidor manda las cuentas nuevas (fase 121).

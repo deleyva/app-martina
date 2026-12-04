@@ -95,10 +95,7 @@
                   </td>
                   <td>
                     {% if item.song.spotify_id %}
-                      <iframe src="https://open.spotify.com/embed/track/{{ item.song.spotify_id }}?utm_source=generator&theme=0"
-                              width="100%" height="80" frameborder="0"
-                              allowtransparency="true" allow="encrypted-media"
-                              class="max-w-xs" style="border-radius:12px"></iframe>
+                      <div class="max-w-xs">{% include "songs_ranking/partials/reproductor.html" with song=item.song %}</div>
                     {% else %}
                       <span class="text-base-content/50">No preview available</span>
                     {% endif %}
@@ -154,10 +151,7 @@
                 
                 {% if item.song.spotify_id %}
                   <div>
-                    <iframe src="https://open.spotify.com/embed/track/{{ item.song.spotify_id }}?utm_source=generator&theme=0"
-                            width="100%" height="80" frameborder="0"
-                            allowtransparency="true" allow="encrypted-media"
-                            style="border-radius:12px"></iframe>
+                    {% include "songs_ranking/partials/reproductor.html" with song=item.song %}
                   </div>
                 {% endif %}
               </div>
@@ -168,4 +162,5 @@
     </div>
   {% endif %}
 </div>
+{% include "songs_ranking/partials/reproductor_js.html" %}
 {% endblock content %}

@@ -7893,3 +7893,26 @@ Lo de siempre
 - 2026-12-04 · **Un patrón de un libro privado no sale en la canción** a quien no puede ver el libro (`check_page_visibility` por ficha): la canción no es una puerta de atrás. Con los libros privados, hoy «Para tocarla» solo la ve Jesús; el alumnado la verá cuando publique los libros.
 - 2026-12-04 · **Para oído de Jesús:** We Will Rock You tiene armadura de tres sostenidos, así que «Para tocarla» la escribe en La mayor, pero su letra lleva Em, G, D y C. Si el fragmento de un acorde no es en La, se corrige la armadura del artículo o se cambia la canción de meta.
 - 2026-12-04 · **Pendiente:** C838 (reescribir la ficha 1056 de Levitating como i–v–iv–i en Si menor) es contenido de producción: va con el despliegue. C972 es de Jesús.
+
+## Fase 133 — Canciones: el reproductor de Spotify solo se carga al pulsarlo (2026-12-04) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+**Goal (literal de Jesús, 2026-12-04):** «Algunos alumnos han intentado votar en la aplicación apps.iesmartinabescos.es/songs, y los clips de Spotify le estaban dando un error 429.»
+
+**Qué pasaba.** Cada reproductor incrustado es una página entera de Spotify, y las plantillas ponían uno por canción al abrir. Medido en producción con la sesión de Jesús: `/songs/6/voting/` carga **86 iframes** de `open.spotify.com/embed/track/…`, ninguno perezoso. Una clase de 25 votando a la vez sale por la misma IP del centro: más de 2.000 páginas de Spotify en un minuto, y Spotify contesta 429. El arreglo del 3-dic (`2930fe5`) quitó las llamadas del servidor a la API; estas otras las hace el navegador de cada alumno y seguían. El 429 en sí no se ha reproducido: desde casa, un solo navegador carga los 86 sin error.
+
+**Qué se hace.** Las plantillas pintan una tarjeta propia (carátula, título, artista, botón de play) y no piden nada a `open.spotify.com`. Al pulsarla se pone el reproductor de esa canción y empieza a sonar; el anterior se para. Las carátulas vienen de `Song.image_url` (la CDN de imágenes de Spotify), con `loading="lazy"`.
+
+**Fuera de alcance.** Canciones repetidas en la votación (una tarjeta por propuesta: en la encuesta 6 hay canciones que salen dos veces); la búsqueda sigue pidiendo un token nuevo de Spotify en cada tecleo.
+
+- [x] **C973** — Abrir la votación, los resultados o la búsqueda no carga ningún reproductor de Spotify. *Falsador: pytest + Chrome local contando iframes y peticiones a `open.spotify.com`.* **Evidencia:** `test_la_votacion_no_carga_ningun_reproductor_al_abrirse` (30 canciones, 0 `<iframe`), `test_los_resultados_no_cargan_ningun_reproductor_al_abrirse` y `test_ninguna_plantilla_carga_el_reproductor_de_spotify_sin_que_se_pulse` (barre todas las plantillas de la app); 56 tests en verde. En Chrome local: votación con 29 canciones, 0 iframes y 0 peticiones a `open.spotify.com`; resultados de la encuesta 5, 17 tarjetas y 0 iframes; búsqueda, 10 tarjetas y 0 iframes.
+- [x] **C974** — Pulsar una tarjeta pone su reproductor y suena con ese clic; al pulsar otra, la primera se para. *Falsador: Chrome local, capturas vistas con el contador de tiempo.* **Evidencia:** tras pulsar dos tarjetas hay 2 iframes y 27 tarjetas; la segunda (Shallow) baja de −03:31 a −03:22 y a −03:18 en capturas sucesivas y la primera se queda en −03:16. Sin errores en consola.
+- [x] **C975** — En la búsqueda, escuchar no propone la canción (la tarjeta entera del resultado es el botón de añadir). *Falsador: Chrome local.* **Evidencia:** tras pulsar el play del primer resultado, 1 reproductor sonando, «Your Proposals» sigue en 0 y el total en 29.
+- [x] **C976** — Si el script de Spotify no llega en 4 s, se pone el iframe de siempre. *Solo por lectura del código (`iframeDeSiempre`); no se ha forzado el fallo.*
+- [ ] **C977** — En producción, la votación de la encuesta 6 abre sin iframes y una clase entera vota sin 429. `[DEFERRED-VERIFY]` Lo primero se comprueba al desplegar; lo segundo solo se ve con una clase delante.
+
+**Anti-claim.** Ninguna plantilla de `songs_ranking` vuelve a llevar un `<iframe>` de Spotify escrito: lo vigila el test que barre las plantillas.
+
+**Log**
+- 2026-12-04 · Parcial `partials/reproductor.html` (la tarjeta) y `partials/reproductor_js.html` (un oyente de clic en fase de captura, una vez por página: votación, resultados y pantalla de proponer). Usa la API de incrustado de Spotify (`embed/iframe-api/v1`), que se pide una vez por página y solo cuando alguien pulsa.
+- 2026-12-04 · El test de la fase 121 que contaba 4 iframes con 12 px se sustituye: ya no hay iframes en las plantillas; los 12 px se comprueban en la tarjeta y en la caja que pone el script.
+- 2026-12-04 · **Ojo al desplegar:** `main` local lleva sin subir `cc33c25` (fase 132, con migración). Un `git push` de esta fase lo sube también.

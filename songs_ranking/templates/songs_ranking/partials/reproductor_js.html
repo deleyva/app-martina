@@ -1,0 +1,76 @@
+{% comment %}
+  Pone el reproductor de Spotify en el sitio de la tarjeta que se pulsa
+  (`partials/reproductor.html`). Va una vez por página.
+
+  Primero intenta la API de incrustado de Spotify, que deja empezar a sonar con
+  ese mismo clic y parar el reproductor anterior. Si su script no llega (o tarda
+  más de 4 s), pone el iframe de siempre y se le da al play dentro.
+
+  El clic se coge en la fase de captura y no sigue: en la búsqueda, la tarjeta
+  entera añade la canción a las propuestas, y escuchar no es proponer.
+{% endcomment %}
+<script>
+(function () {
+  if (window.__reproductorSpotify) return;
+  window.__reproductorSpotify = true;
+
+  var api = null;       // la API de Spotify, cuando ha cargado
+  var pedida = null;    // promesa de la carga, para pedirla una sola vez
+  var sonando = null;   // el último reproductor que se ha puesto
+
+  function pedirApi() {
+    if (pedida) return pedida;
+    pedida = new Promise(function (resolver) {
+      var hecho = false;
+      function fin(valor) { if (!hecho) { hecho = true; api = valor; resolver(valor); } }
+      window.onSpotifyIframeApiReady = function (IFrameAPI) { fin(IFrameAPI); };
+      var s = document.createElement('script');
+      s.src = 'https://open.spotify.com/embed/iframe-api/v1';
+      s.async = true;
+      s.onerror = function () { fin(null); };
+      document.head.appendChild(s);
+      setTimeout(function () { fin(null); }, 4000);
+    });
+    return pedida;
+  }
+
+  function iframeDeSiempre(caja, id) {
+    var f = document.createElement('iframe');
+    f.src = 'https://open.spotify.com/embed/track/' + encodeURIComponent(id);
+    f.width = '100%';
+    f.height = '80';
+    f.setAttribute('frameborder', '0');
+    f.setAttribute('allow', 'autoplay; encrypted-media');
+    f.style.borderRadius = '12px';
+    caja.replaceChildren(f);
+  }
+
+  document.addEventListener('click', function (e) {
+    var boton = e.target.closest ? e.target.closest('[data-spotify-track]') : null;
+    if (!boton) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    var id = boton.getAttribute('data-spotify-track');
+    var caja = document.createElement('div');
+    caja.setAttribute('data-spotify-puesto', id);
+    caja.style.cssText = 'height:80px;border-radius:12px;overflow:hidden';
+    var hueco = document.createElement('div');
+    caja.appendChild(hueco);
+    boton.replaceWith(caja);
+
+    pedirApi().then(function (IFrameAPI) {
+      if (!IFrameAPI) { iframeDeSiempre(caja, id); return; }
+      try {
+        IFrameAPI.createController(hueco, { uri: 'spotify:track:' + id, width: '100%', height: 80 }, function (control) {
+          if (sonando && sonando !== control) { try { sonando.pause(); } catch (_) {} }
+          sonando = control;
+          control.addListener('ready', function () { try { control.play(); } catch (_) {} });
+        });
+      } catch (_) {
+        iframeDeSiempre(caja, id);
+      }
+    });
+  }, true);
+})();
+</script>
