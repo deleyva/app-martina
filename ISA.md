@@ -7949,3 +7949,4 @@ Lo de siempre
 
 ### Log
 - 2026-12-04 · En la ficha local 1075 hay un patrón de piano añadido por Jesús a las 14:35 mientras probaba; no se toca.
+- 2026-12-04 · **Primer riff real: el bajo de Stand by Me en Sol mayor** (pedido por Jesús a partir de una tablatura de guitarra en Do), en local: fichas «6 · I – vi – IV – V» de ukelele (1076) y de piano (1077), enlazadas al artículo 905 como canción de meta. En el ukelele cabe entero entre el do de la tercera cuerda y el sol de la cuarta al aire, sin pasar del traste 2. **Lo que enseñó:** alphaTab escribía el ukelele una octava alta (lo trata como guitarra); corregido con `\displaytranspose 0` en la cabecera y visto en Chrome: el sol al aire cae en la segunda línea.

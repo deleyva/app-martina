@@ -54,7 +54,7 @@ class ServicioTest(SimpleTestCase):
     def test_la_cabecera_la_pone_el_servidor(self):
         self.assertEqual(
             partituras.tex_completo(RIFF),
-            "\\tempo 96 \\instrument 24 \\tuning A4 E4 C4 G4\n.\n:8 0.3 0.2 0.4 3.1 |",
+            "\\tempo 96 \\instrument 24 \\tuning A4 E4 C4 G4 \\displaytranspose 0\n.\n:8 0.3 0.2 0.4 3.1 |",
         )
         piano = partituras.tex_completo({"instrumento": "piano", "tex": "C4.1", "tempo": 60})
         self.assertEqual(piano, "\\tempo 60 \\instrument piano\n.\nC4.1")

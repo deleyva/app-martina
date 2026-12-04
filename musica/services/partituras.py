@@ -31,8 +31,11 @@ EJEMPLOS = {
 }
 
 # El General MIDI de cada uno (24 es la guitarra de nailon: alphaTab no trae ukelele).
+# `\displaytranspose 0`: la guitarra se escribe una octava por encima de como
+# suena y alphaTab lo aplica por el instrumento; el ukelele se escribe como suena.
+# Sin eso, la cuerda de sol al aire salía encima del pentagrama (2026-12-04).
 _CABECERAS = {
-    UKELELE: "\\instrument 24 \\tuning A4 E4 C4 G4",
+    UKELELE: "\\instrument 24 \\tuning A4 E4 C4 G4 \\displaytranspose 0",
     PIANO: "\\instrument piano",
 }
 _MARCAS_DE_CABECERA = ("\\tempo", "\\tuning", "\\instrument", "\\title")
