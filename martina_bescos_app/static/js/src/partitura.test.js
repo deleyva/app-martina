@@ -37,3 +37,108 @@ test("la velocidad lleva la partitura al tempo pedido, dentro de lo que se puede
   expect(velocidad("999", 100)).toBe(2);
   expect(velocidad("80", 0)).toBe(1);
 });
+
+// --- Transporte (fase 135) ---------------------------------------------------
+import { armaduraDe, avisoDe, octavasQueFaltan, recolocar, semitonosEntre, tonalidades, transportarModelo } from "./partitura.js";
+
+// La afinación como la da alphaTab: de la primera cuerda a la cuarta. Su
+// cuerda 1 es la cuarta de la tablatura (sol), y la 4, la primera (la).
+const UKE = [69, 64, 60, 67];
+
+test("las doce tonalidades, en el modo de la partitura", () => {
+  const mayores = tonalidades();
+  expect(mayores.length).toBe(12);
+  expect(mayores.find((t) => t.quintas === 0).nombre).toBe("Do mayor");
+  expect(mayores.find((t) => t.quintas === 1).nombre).toBe("Sol mayor");
+  expect(mayores.find((t) => t.quintas === -3).nombre).toBe("Mi♭ mayor");
+  expect(tonalidades(true).find((t) => t.quintas === 0).nombre).toBe("La menor");
+  expect(tonalidades(true).find((t) => t.quintas === 2).nombre).toBe("Si menor");
+});
+
+test("de una armadura a otra por el camino más corto", () => {
+  expect(semitonosEntre(0, 1)).toBe(-5); // de Do a Sol, una cuarta abajo
+  expect(semitonosEntre(1, 0)).toBe(5);
+  expect(semitonosEntre(1, 3)).toBe(2); // de Sol a La
+  expect(semitonosEntre(1, -1)).toBe(-2); // de Sol a Fa
+  expect(semitonosEntre(0, 6)).toBe(6);
+  expect(semitonosEntre(2, 2)).toBe(0);
+  for (let a = -5; a <= 6; a++) for (let b = -5; b <= 6; b++) {
+    const s = semitonosEntre(a, b);
+    expect(s).toBeGreaterThanOrEqual(-5);
+    expect(s).toBeLessThanOrEqual(6);
+    // Ida y vuelta se anulan, salvo el tritono, que es el mismo por los dos lados.
+    expect((s + semitonosEntre(b, a) + 24) % 12).toBe(0);
+  }
+});
+
+test("una nota suelta va a la posición más baja", () => {
+  expect(recolocar([67], UKE)).toEqual([{ string: 1, fret: 0 }]); // sol: cuarta al aire
+  expect(recolocar([60], UKE)).toEqual([{ string: 2, fret: 0 }]); // do: tercera al aire
+  expect(recolocar([66], UKE)).toEqual([{ string: 3, fret: 2 }]); // fa sostenido: segunda, traste 2
+  expect(recolocar([72], UKE)).toEqual([{ string: 4, fret: 3 }]); // do agudo: primera, traste 3
+  expect(recolocar([59], UKE)).toBe(null); // por debajo del do no hay nada
+  expect(recolocar([], UKE)).toEqual([]);
+});
+
+test("un acorde da una cuerda a cada nota y suena lo mismo", () => {
+  const alAire = (s) => UKE[UKE.length - s];
+  for (const acorde of [[67, 60, 64, 72], [69, 62, 66, 69], [65, 60, 69], [60, 64]]) {
+    const pos = recolocar(acorde, UKE);
+    expect(new Set(pos.map((p) => p.string)).size).toBe(acorde.length);
+    expect(pos.map((p) => alAire(p.string) + p.fret)).toEqual(acorde);
+  }
+  // Do mayor al aire sale como se toca: 0 0 0 3.
+  expect(recolocar([67, 60, 64, 72], UKE).map((p) => p.fret)).toEqual([0, 0, 0, 3]);
+  // Dos notas que solo caben en la misma cuerda, o cinco notas: no cabe.
+  expect(recolocar([60, 61], UKE)).toBe(null);
+  expect(recolocar([60, 64, 67, 69, 72], UKE)).toBe(null);
+});
+
+test("lo que baja del do sube las octavas que hagan falta", () => {
+  expect(octavasQueFaltan(60, UKE)).toBe(0);
+  expect(octavasQueFaltan(59, UKE)).toBe(1);
+  expect(octavasQueFaltan(48, UKE)).toBe(1);
+  expect(octavasQueFaltan(47, UKE)).toBe(2);
+});
+
+function partitura(afinacion, golpes) {
+  const compas = { keySignature: 1, keySignatureType: 0, voices: [{ beats: golpes.map((notes) => ({ notes })) }] };
+  return { masterBars: [{}], tracks: [{ staves: [{ tuning: afinacion, bars: [compas] }] }] };
+}
+
+test("el bajo de Stand by Me, de Sol a La, recalcula los trastes", () => {
+  // sol (4ª al aire), re (3ª traste 2), fa sostenido (2ª traste 2), y un silencio.
+  const s = partitura(UKE, [[{ string: 1, fret: 0 }], [], [{ string: 2, fret: 2 }], [{ string: 3, fret: 2 }]]);
+  expect(armaduraDe(s)).toEqual({ quintas: 1, menor: false });
+  const informe = transportarModelo(s, semitonosEntre(1, 3), 3);
+  const notas = s.tracks[0].staves[0].bars[0].voices[0].beats.map((b) => b.notes[0]);
+  expect(notas).toEqual([{ string: 4, fret: 0 }, undefined, { string: 3, fret: 0 }, { string: 1, fret: 1 }]);
+  expect(informe).toEqual({ octavas: 0, trasteMaximo: 1, fuera: 0 });
+  expect(s.tracks[0].staves[0].bars[0].keySignature).toBe(3);
+  expect(avisoDe(informe)).toBe("");
+});
+
+test("si baja del do, sube una octava entera y lo dice", () => {
+  const s = partitura(UKE, [[{ string: 1, fret: 0 }], [{ string: 2, fret: 0 }]]); // sol y do
+  const informe = transportarModelo(s, -2, -1); // a Fa: el do bajaría a si bemol
+  const notas = s.tracks[0].staves[0].bars[0].voices[0].beats.map((b) => b.notes[0]);
+  expect(notas).toEqual([{ string: 4, fret: 8 }, { string: 4, fret: 1 }]); // fa agudo y si bemol
+  expect(informe).toEqual({ octavas: 1, trasteMaximo: 8, fuera: 0 });
+  expect(avisoDe(informe)).toContain("una octava más arriba");
+  expect(avisoDe(informe)).toContain("traste 8");
+});
+
+test("el piano solo suma semitonos y cruza de octava", () => {
+  const s = partitura([], [[{ octave: 3, tone: 7 }], [{ octave: 3, tone: 0 }, { octave: 3, tone: 11 }]]);
+  const informe = transportarModelo(s, -4, -3);
+  const notas = s.tracks[0].staves[0].bars[0].voices[0].beats.flatMap((b) => b.notes);
+  expect(notas).toEqual([{ octave: 3, tone: 3 }, { octave: 2, tone: 8 }, { octave: 3, tone: 7 }]);
+  expect(informe).toEqual({ octavas: 0, trasteMaximo: 0, fuera: 0 });
+});
+
+test("sin mover nada, un acorde se queda donde estaba; y los avisos se dicen en plural", () => {
+  const s = partitura(UKE, [[{ string: 2, fret: 0 }, { string: 3, fret: 0 }, { string: 1, fret: 0 }, { string: 4, fret: 0 }]]);
+  const informe = transportarModelo(s, 0, 1);
+  expect(informe).toEqual({ octavas: 0, trasteMaximo: 0, fuera: 0 });
+  expect(avisoDe({ octavas: 0, trasteMaximo: 3, fuera: 2 })).toBe("2 acordes no caben en este tono y se quedan como estaban.");
+});

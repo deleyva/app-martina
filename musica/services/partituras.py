@@ -91,12 +91,28 @@ def tex_completo(valor):
     return f"\\tempo {tempo} {_CABECERAS[instrumento]}\n.\n{tex}"
 
 
+def tempo_de(valor):
+    """El tempo al que está escrita: el de su cabecera si la trae, o el del bloque.
+
+    Una partitura guardada tras transportarla (fase 135) lleva la cabecera
+    entera, y el reproductor calcula la velocidad contra el tempo escrito.
+    """
+    import re
+
+    en_el_bloque = _tempo(valor.get("tempo"), TEMPO_POR_DEFECTO)
+    tex = valor.get("tex") or ""
+    if not trae_cabecera(tex):
+        return en_el_bloque
+    m = re.search(r"\\tempo\s+\(?\s*(\d+)", tex)
+    return _tempo(m.group(1), en_el_bloque) if m else en_el_bloque
+
+
 def para_el_navegador(valor):
     instrumento = valor.get("instrumento") if valor.get("instrumento") in NOMBRES else UKELELE
     return {
         "instrumento": instrumento,
         "tex": tex_completo(valor),
-        "tempo": _tempo(valor.get("tempo"), TEMPO_POR_DEFECTO),
+        "tempo": tempo_de(valor),
     }
 
 

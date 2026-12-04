@@ -19,8 +19,22 @@ El tempo de arriba es de quien mira y no se guarda.
             <input type="number" data-pt-tempo value="{{ b.tempo }}" min="40" max="200" step="4" autocomplete="off" class="input input-bordered input-sm fa-num">
         </label>
         <label class="fa-yo"><input type="checkbox" data-pt-bucle checked autocomplete="off"> En bucle</label>
+        {# Fase 135: el transporte es de quien mira y no se guarda. Las opciones las pone partitura.js al leer la armadura. #}
+        <label class="fa-pp-campo">Tonalidad
+            <select data-pt-tonalidad class="select select-bordered select-sm" autocomplete="off" disabled></select>
+        </label>
     </div>
     <div class="fa-estado" data-pt-estado aria-live="polite"></div>
+    <div class="fa-aviso-suave" data-pt-aviso aria-live="polite"></div>
+    {% if puede_editar and modo != "clase" %}
+    <form data-pt-guardar hidden class="fa-pt-guardar"
+          hx-post="{% url 'musica:editar_partitura' ficha.pk bloque_id %}"
+          hx-target="#ficha-{{ ficha.pk }}" hx-swap="outerHTML">
+        {% csrf_token %}
+        <textarea name="tex" hidden></textarea>
+        <button type="submit" class="btn btn-sm btn-outline" title="Deja la partitura escrita en este tono. La digitación se puede retocar después en «Editar la partitura»">Guardar en este tono</button>
+    </form>
+    {% endif %}
     <div class="fa-pt-lienzo" data-pt-lienzo></div>
 
     {% if puede_editar and modo != "clase" %}

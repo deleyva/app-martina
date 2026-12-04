@@ -64,6 +64,16 @@ class ServicioTest(SimpleTestCase):
         entero = "\\tempo 120 \\tuning A4 E4 C4 G3 . 0.4.1"
         self.assertEqual(partituras.tex_completo({**RIFF, "tex": entero}), entero)
 
+    def test_una_partitura_guardada_tras_transportarla_manda_su_tempo(self):
+        # Fase 135: lo que guarda «Guardar en este tono» lleva la cabecera entera.
+        entero = "\\track \"\" {\n instrument acousticguitarnylon\n}\n\\tuning (A4 E4 C4 G4)\n\\displaytranspose 0\n\\tempo 120\n\\ks a\n 0.1.4"
+        valor = {**RIFF, "tex": entero, "tempo": 96}
+        self.assertEqual(partituras.tex_completo(valor), entero)
+        self.assertEqual(partituras.tempo_de(valor), 120)
+        self.assertEqual(partituras.para_el_navegador(valor)["tempo"], 120)
+        self.assertEqual(partituras.tempo_de(RIFF), 96)
+        self.assertEqual(partituras.tempo_de({**RIFF, "tex": "\\tuning A4 E4 C4 G4 . 0.1.4"}), 96)
+
     def test_lo_que_viaja_al_navegador(self):
         datos = partituras.para_el_navegador(RIFF)
         self.assertEqual((datos["instrumento"], datos["tempo"]), ("ukelele", 96))
@@ -175,6 +185,10 @@ class PartituraEnLaFichaTest(TestCase):
         self.assertIn("vendor/alphatab/alphaTab.min.js", html)
         self.assertNotIn("Editar la partitura", html)
         self.assertNotIn("＋ Partitura", html)
+        # Fase 135: transportar es de quien mira; guardar el tono, de quien edita.
+        self.assertIn("data-pt-tonalidad", html)
+        self.assertNotIn("Guardar en este tono", html)
+        self.assertIn("Guardar en este tono", self._get(ficha, self.profe))
 
     def test_el_editor_de_partituras_no_toca_otros_ejercicios(self):
         ficha = self._ficha(("patron_rasgueo", RASGUEO), ("partitura", RIFF))

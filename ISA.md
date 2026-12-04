@@ -7950,3 +7950,29 @@ Lo de siempre
 ### Log
 - 2026-12-04 · En la ficha local 1075 hay un patrón de piano añadido por Jesús a las 14:35 mientras probaba; no se toca.
 - 2026-12-04 · **Primer riff real: el bajo de Stand by Me en Sol mayor** (pedido por Jesús a partir de una tablatura de guitarra en Do), en local: fichas «6 · I – vi – IV – V» de ukelele (1076) y de piano (1077), enlazadas al artículo 905 como canción de meta. En el ukelele cabe entero entre el do de la tercera cuerda y el sol de la cuarta al aire, sin pasar del traste 2. **Lo que enseñó:** alphaTab escribía el ukelele una octava alta (lo trata como guitarra); corregido con `\displaytranspose 0` en la cabecera y visto en Chrome: el sol al aire cae en la segunda línea.
+
+## Fase 135 — Partituras: transportar desde la página, con la digitación del ukelele recalculada (2026-12-04) · CONSTRUIDA EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+**Goal (literal de Jesús, 2026-12-04):** «¿Eso se podría transportar desde la interfaz?» y, tras la propuesta, «adelante».
+
+**Decisiones de diseño (propuestas a Jesús antes de construir):**
+- Un desplegable «Tonalidad» en cada partitura, con las doce del modo en que está escrita (lo dice su armadura). Lo que elige quien mira no se guarda.
+- **Piano:** sumar semitonos y cambiar la armadura.
+- **Ukelele:** se recalcula traste y cuerda de cada nota (la posición más baja posible, una cuerda por nota en los acordes). Lo que baja del do de la tercera cuerda sube la línea entera una octava. Se avisa de la octava, de lo que no cabe y de una digitación que pasa del traste 5.
+- **«Guardar en este tono»**, solo para quien edita: deja escrita la partitura transportada, y desde ahí se retoca a mano.
+- En «Para tocarla» no se transporta sola según la armadura de la canción: un riff mal digitado en el artículo es peor que uno en otro tono.
+- Cómo: se lee el alphaTex con el importador de alphaTab, se mueve el modelo, se vuelve a escribir con su exportador y se pinta ese texto. No se toca el texto con expresiones regulares.
+
+### Claims
+- [x] **C990** — De una armadura a otra por el camino más corto; las doce tonalidades en el modo de la partitura. *Evidencia: `partitura.test.js`.*
+- [x] **C991** — El ukelele recalcula la digitación y suena lo mismo transportado; lo que no existe sube de octava; los avisos dicen lo que pasa. *Evidencia: bun:test, y Chrome contra local con el bajo de Stand by Me (1076): a Do y a La sin avisos y con trastes bajos; a Fa avisa de la octava y del traste 8.*
+- [x] **C992** — El piano se transporta con su armadura y sus alteraciones bien escritas. *Evidencia: Chrome, ficha 1077 a Mi♭ mayor, captura vista: tres bemoles y ninguna alteración accidental.*
+- [x] **C993** — «Guardar en este tono» deja la partitura escrita en el tono nuevo y solo lo ve quien edita. *Evidencia: Chrome, el arpegio de la ficha 1075 guardado en Re mayor: al recargar sale en Re, con el desplegable en «Re mayor» y a la altura correcta; pytest para quién ve el botón.*
+- [x] **C994** — Una partitura guardada así manda su tempo escrito al reproductor. *Evidencia: pytest (`tempo_de`).*
+- [x] **C995** — Sin migración. `pytest musica my_library clases` y `bun test` en verde; `makemigrations --check` limpio.
+- [ ] **C996** — Lo guardado tras transportar es el texto que escribe alphaTab: válido, pero una nota por línea y con su cabecera entera, más incómodo de retocar a mano que el original. Aceptado por ahora; si molesta, se reescribe compacto.
+- [ ] **C997** — Probado por Jesús con un riff real. `[DEFERRED-VERIFY]`
+
+### Fuera de alcance
+- Elegir entre varias digitaciones posibles o fijar una posición (todo en el traste 5, por ejemplo).
+- Transporte por semitonos sueltos para una partitura sin armadura conocida: hoy se supone la que trae, o Do mayor.
