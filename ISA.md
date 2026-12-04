@@ -7894,7 +7894,7 @@ Lo de siempre
 - 2026-12-04 · **Para oído de Jesús:** We Will Rock You tiene armadura de tres sostenidos, así que «Para tocarla» la escribe en La mayor, pero su letra lleva Em, G, D y C. Si el fragmento de un acorde no es en La, se corrige la armadura del artículo o se cambia la canción de meta.
 - 2026-12-04 · **Pendiente:** C838 (reescribir la ficha 1056 de Levitating como i–v–iv–i en Si menor) es contenido de producción: va con el despliegue. C972 es de Jesús.
 
-## Fase 133 — Canciones: el reproductor de Spotify solo se carga al pulsarlo (2026-12-04) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 133 — Canciones: el reproductor de Spotify solo se carga al pulsarlo (2026-12-04) · DESPLEGADA EL 2026-12-04 (`ece8662`, junto con la fase 132) Y COMPROBADA EN PRODUCCIÓN; FALTA VERLA CON UNA CLASE (C977)
 
 **Goal (literal de Jesús, 2026-12-04):** «Algunos alumnos han intentado votar en la aplicación apps.iesmartinabescos.es/songs, y los clips de Spotify le estaban dando un error 429.»
 
@@ -7908,7 +7908,7 @@ Lo de siempre
 - [x] **C974** — Pulsar una tarjeta pone su reproductor y suena con ese clic; al pulsar otra, la primera se para. *Falsador: Chrome local, capturas vistas con el contador de tiempo.* **Evidencia:** tras pulsar dos tarjetas hay 2 iframes y 27 tarjetas; la segunda (Shallow) baja de −03:31 a −03:22 y a −03:18 en capturas sucesivas y la primera se queda en −03:16. Sin errores en consola.
 - [x] **C975** — En la búsqueda, escuchar no propone la canción (la tarjeta entera del resultado es el botón de añadir). *Falsador: Chrome local.* **Evidencia:** tras pulsar el play del primer resultado, 1 reproductor sonando, «Your Proposals» sigue en 0 y el total en 29.
 - [x] **C976** — Si el script de Spotify no llega en 4 s, se pone el iframe de siempre. *Solo por lectura del código (`iframeDeSiempre`); no se ha forzado el fallo.*
-- [ ] **C977** — En producción, la votación de la encuesta 6 abre sin iframes y una clase entera vota sin 429. `[DEFERRED-VERIFY]` Lo primero se comprueba al desplegar; lo segundo solo se ve con una clase delante.
+- [ ] **C977** — En producción, la votación de la encuesta 6 abre sin iframes y una clase entera vota sin 429. `[DEFERRED-VERIFY]` **Evidencia parcial (2026-12-04, producción, sesión de Jesús en Chrome):** `/songs/6/voting/` abre con 86 tarjetas, 0 iframes y 0 peticiones a `open.spotify.com` (captura vista); al pulsar «Borro Cassette» se pone 1 reproductor y suena (de −03:24 a −03:19 entre capturas), y los votos siguen en 3. **Falta:** que una clase entera vote sin 429; es de Jesús.
 
 **Anti-claim.** Ninguna plantilla de `songs_ranking` vuelve a llevar un `<iframe>` de Spotify escrito: lo vigila el test que barre las plantillas.
 
@@ -7916,3 +7916,4 @@ Lo de siempre
 - 2026-12-04 · Parcial `partials/reproductor.html` (la tarjeta) y `partials/reproductor_js.html` (un oyente de clic en fase de captura, una vez por página: votación, resultados y pantalla de proponer). Usa la API de incrustado de Spotify (`embed/iframe-api/v1`), que se pide una vez por página y solo cuando alguien pulsa.
 - 2026-12-04 · El test de la fase 121 que contaba 4 iframes con 12 px se sustituye: ya no hay iframes en las plantillas; los 12 px se comprueban en la tarjeta y en la caja que pone el script.
 - 2026-12-04 · **Ojo al desplegar:** `main` local lleva sin subir `cc33c25` (fase 132, con migración). Un `git push` de esta fase lo sube también.
+- 2026-12-04 · **Desplegada con el «despliega» de Jesús**, que eligió subir también la fase 132. Antes: `main` al día, `pytest songs_ranking musica` 281 en verde y copia `production_backup_2026_12_04T11_32_07.sql.gz`. El servidor pasó de `11e2f47` a `ece8662` y aplicó `musica.0019_fase_132... OK`.
