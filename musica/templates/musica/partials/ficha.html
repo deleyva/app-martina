@@ -147,6 +147,24 @@ plantilla de siempre.
             <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
             {% if no_guardado.donde == "nuevo-rasgueo" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
         </form>
+        <form class="fa-anadir"
+              method="post"
+              action="{% url 'musica:anadir_partitura' ficha.pk %}"
+              hx-post="{% url 'musica:anadir_partitura' ficha.pk %}"
+              hx-target="#ficha-{{ ficha.pk }}"
+              hx-swap="outerHTML">
+            {% csrf_token %}
+            <span class="fa-editor-titulo">＋ Partitura</span>
+            <label>Para
+                <select name="instrumento" class="select select-bordered select-sm">
+                    <option value="ukelele">Ukelele (pentagrama y tablatura)</option>
+                    <option value="piano">Piano (dos pentagramas)</option>
+                </select>
+            </label>
+            <label>Título <input type="text" name="titulo" maxlength="120" placeholder="El riff de…" class="input input-bordered input-sm"></label>
+            <button type="submit" class="btn btn-primary btn-sm" title="Nace con un ejemplo; las notas se escriben después, en «Editar la partitura»">Añadir</button>
+            {% if no_guardado.donde == "nueva-partitura" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
+        </form>
     </div>
     {% endif %}
 
@@ -161,7 +179,7 @@ plantilla de siempre.
             <header class="fa-cabecera">
                 <span class="fa-numero">{{ numero }}</span>
                 <span class="fa-titulo">
-                    {% if bloque.value.titulo %}{{ bloque.value.titulo }}{% elif bloque.block_type == "audiometrico" %}¿Sube o baja?{% elif bloque.block_type == "dictado_abc" %}Dictado {% if bloque.value.tipo == "ritmico" %}rítmico{% else %}melódico{% endif %}{% elif bloque.block_type == "patron_piano" %}Patrón de piano{% elif bloque.block_type == "patron_rasgueo" %}Rasgueo de ukelele{% else %}Dictado{% endif %}
+                    {% if bloque.value.titulo %}{{ bloque.value.titulo }}{% elif bloque.block_type == "audiometrico" %}¿Sube o baja?{% elif bloque.block_type == "dictado_abc" %}Dictado {% if bloque.value.tipo == "ritmico" %}rítmico{% else %}melódico{% endif %}{% elif bloque.block_type == "patron_piano" %}Patrón de piano{% elif bloque.block_type == "patron_rasgueo" %}Rasgueo de ukelele{% elif bloque.block_type == "partitura" %}{{ bloque.value|nombre_de_partitura }}{% else %}Dictado{% endif %}
                 </span>
                 {% if puede_editar and modo != "clase" %}
                 <span class="fa-acciones">
@@ -199,9 +217,11 @@ plantilla de siempre.
                 {% include "musica/partials/ejercicio_patron_piano.html" with b=bloque.value bloque_id=bloque.id %}
             {% elif bloque.block_type == "patron_rasgueo" %}
                 {% include "musica/partials/ejercicio_patron_rasgueo.html" with b=bloque.value bloque_id=bloque.id %}
+            {% elif bloque.block_type == "partitura" %}
+                {% include "musica/partials/ejercicio_partitura.html" with b=bloque.value bloque_id=bloque.id %}
             {% endif %}
             {% comment %}Fase 132: las canciones que usan el patrón. En el artículo de una canción (`transporte`) sobran.{% endcomment %}
-            {% if not transporte %}{% if bloque.block_type == "patron_piano" or bloque.block_type == "patron_rasgueo" %}
+            {% if not transporte %}{% if bloque.block_type == "patron_piano" or bloque.block_type == "patron_rasgueo" or bloque.block_type == "partitura" %}
                 {% include "musica/partials/canciones_del_patron.html" with bloque_id=bloque.id %}
             {% endif %}{% endif %}
         </section>
@@ -317,6 +337,9 @@ a.fa-estilo { text-decoration: underline; }
 .fa-enlazar summary { cursor: pointer; font-size: .9rem; opacity: .85; }
 .fa-enlazar form { margin-top: .5rem; }
 .fa-clase .fa-canciones { font-size: 1.15rem; }
+/* Fase 134: la partitura. alphaTab pinta en negro: sobre blanco se lee con los dos temas. */
+.fa-pt-lienzo { overflow-x: auto; margin-top: .5rem; min-height: 4rem; }
+.fa-pt-rota .fa-pt-lienzo { display: none; }
 </style>
 <script>
 (function () {
@@ -366,6 +389,14 @@ a.fa-estilo { text-decoration: underline; }
         cargar("{% static 'js/patron_rasgueo.js' %}", 'PatronRasgueo').then(function () {
             window.PatronRasgueo.montar(raiz);
         }, function () { console.error('[rasgueo] no se pudo cargar'); });
+    }
+    // Las partituras (fase 134) las pinta alphaTab, el visor de Guitar Pro.
+    if (raiz.querySelector('[data-partitura]')) {
+        cargar("{% static 'vendor/alphatab/alphaTab.min.js' %}", 'alphaTab').then(function () {
+            return cargar("{% static 'js/partitura.js' %}", 'Partitura');
+        }).then(function () {
+            window.Partitura.montar(raiz);
+        }, function () { console.error('[partitura] no se pudo cargar'); });
     }
 })();
 </script>

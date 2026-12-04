@@ -7831,7 +7831,7 @@ La ficha
 
 ---
 
-## Fase 132 — Libros por progresiones: canciones y patrones enlazados en los dos sentidos, y el rasgueo de ukelele (2026-12-04) · CONSTRUIDA EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 132 — Libros por progresiones: canciones y patrones enlazados en los dos sentidos, y el rasgueo de ukelele (2026-12-04) · DESPLEGADA EL 2026-12-04 CON LA FASE 133 (`ece8662`, migración 0019 aplicada); FALTA MONTAR EL CAPÍTULO 1 EN PRODUCCIÓN Y LA CLASE (C972)
 
 **Goal (literal de Jesús, 2026-12-03):** «Ayúdame, por favor, a desarrollar libros de piano y ukelele con este enfoque. No sé si con artículos de canciones aparte e items de esos artículos relacionados en el libro de ukelele, o cómo, pero en realidad quiero menos libros y más concretos, con progresión por progresiones armónicas y, dentro de cada progresión, estudiar diferentes ritmos.» Y sobre el enlace: «Me gustaría poder enlazar canciones desde los libros de progresiones y music items de progresiones o patrones rítmicos desde los artículos de las canciones». Al índice propuesto, el 2026-12-04: «está genial el orden! me parece muy bien. Adelante».
 
@@ -7917,3 +7917,35 @@ Lo de siempre
 - 2026-12-04 · El test de la fase 121 que contaba 4 iframes con 12 px se sustituye: ya no hay iframes en las plantillas; los 12 px se comprueban en la tarjeta y en la caja que pone el script.
 - 2026-12-04 · **Ojo al desplegar:** `main` local lleva sin subir `cc33c25` (fase 132, con migración). Un `git push` de esta fase lo sube también.
 - 2026-12-04 · **Desplegada con el «despliega» de Jesús**, que eligió subir también la fase 132. Antes: `main` al día, `pytest songs_ranking musica` 281 en verde y copia `production_backup_2026_12_04T11_32_07.sql.gz`. El servidor pasó de `11e2f47` a `ece8662` y aplicó `musica.0019_fase_132... OK`.
+
+## Fase 134 — Partituras en las fichas: tablatura y pentagrama de ukelele, y piano a dos pentagramas (2026-12-04) · CONSTRUIDA EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+**Goal (literal de Jesús, 2026-12-04):** «Querría poder añadir tablatura+staff de ukelele y partitura de piano en esos libros, como patrones o secciones de canciones, así podríamos resolver patrones como arpegios o acompañamientos con un caracter muy marcado y reconocible de una canción concreta (rif)».
+
+**Decisiones de diseño (mías):**
+- **Un ejercicio nuevo, «Partitura», de ukelele o de piano.** No es un patrón del catálogo: es música concreta, no se transporta ni se deduce de la progresión. Se enlaza a canciones como un patrón, y en «Para tocarla» sale tal cual.
+- **alphaTex con alphaTab, no ABC.** Medido en Chrome: abcjs 6.7.2 calcula la tablatura solo y rechaza la afinación del ukelele («C string lower than G string»); con el sol grave pinta trastes que un ukelele normal no tiene. alphaTab 1.8.4 ya está en `static/vendor/alphatab/` con su fuente y su banco de sonidos, y en alphaTex cada nota dice traste y cuerda. Ninguna librería nueva.
+- **Quien escribe pone solo las notas**; tempo, instrumento y afinación los pone el servidor (`musica/services/partituras.py`). Un texto con cabecera propia se respeta.
+- **Una partitura nueva nace con un ejemplo** que ya se ve y suena, y que enseña la sintaxis.
+
+### Claims
+- [x] **C980** — Quien puede editar la ficha añade y edita una partitura de ukelele o de piano; lo que no vale (instrumento, vacía, más de 8000 caracteres) no se guarda y se dice; alumna y anónimo, 403 y sin editor. *Evidencia: `musica/test_partituras.py`.*
+- [x] **C981** — El ukelele se pinta con pentagrama y tablatura en su afinación real (sol agudo) y el piano con dos pentagramas; se reproduce y se para. *Evidencia: Chrome contra local, capturas vistas de las fichas 1075 y 1073; al tocar, el botón pasa a «Parar» y aparece el cursor. No he medido el sonido que sale, solo el estado del reproductor.*
+- [x] **C982** — Se enlaza a una canción desde los dos lados y en el artículo sale sin transportar. *Evidencia: pytest.*
+- [x] **C983** — Entra en libros y sesiones con su nombre e icono; una ficha solo de rasgueos y partituras de ukelele es «Ficha de ukelele», y lo mismo la de piano. *Evidencia: pytest.*
+- [x] **C984** — Migración `0020_fase_134`: solo la definición del StreamField. `makemigrations --check` limpio; `pytest musica my_library clases` 884 en verde; `bun test` 211 en verde.
+- [ ] **C985** — Un alphaTex mal escrito se dice en la página en vez de dejar un hueco. Escrito (`api.error`), **sin probar en Chrome**.
+- [ ] **C986** — Se ve bien en el modo clase y con el tema oscuro. Sin mirar.
+- [ ] **C987** — Un riff real de una canción, escrito y enlazado, probado en clase. Es de Jesús. `[DEFERRED-VERIFY]`
+
+### Anti-claims
+- Ni push ni despliegue hasta que Jesús lo diga. **Ojo:** el commit local sale con el siguiente despliegue de cualquier sesión, como pasó con la fase 132; lleva la migración 0020, que no toca datos.
+- Los patrones, rasgueos y dictados no cambian: sus suites en verde.
+
+### Fuera de alcance
+- Subir un fichero de Guitar Pro o MusicXML como partitura de la ficha (alphaTab lo sabría abrir).
+- Un editor visual: se escribe en texto, o lo escribe Illa a partir de lo que diga Jesús.
+- Guitarra y bajo.
+
+### Log
+- 2026-12-04 · En la ficha local 1075 hay un patrón de piano añadido por Jesús a las 14:35 mientras probaba; no se toca.

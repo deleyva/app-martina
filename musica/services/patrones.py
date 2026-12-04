@@ -34,6 +34,10 @@ RUTA_DEL_CATALOGO = Path(__file__).resolve().parent.parent / "patrones_piano.jso
 RUTA_DE_LOS_RASGUEOS = Path(__file__).resolve().parent.parent / "patrones_rasgueo.json"
 PIANO, RASGUEO = "patron_piano", "patron_rasgueo"
 TIPOS_DE_PATRON = (PIANO, RASGUEO)
+# Lo que se puede enlazar a una canción: los patrones y las partituras (fase 134,
+# `musica/services/partituras.py`), que no son patrones pero se enlazan igual.
+PARTITURA = "partitura"
+TIPOS_ENLAZABLES = TIPOS_DE_PATRON + (PARTITURA,)
 
 MODO_DE_PARTIDA = "mayor"
 # Cómo se llama la escala de cada modo en un aviso, y su grupo en un desplegable.

@@ -217,10 +217,28 @@ def patrones_enlazables():
     opciones = []
     for ficha in DictadoPage.objects.live().order_by("title"):
         tipos = {b.id: b.block_type for b in ficha.content}
-        if not set(tipos.values()) & set(patrones.TIPOS_DE_PATRON):
+        if not set(tipos.values()) & set(patrones.TIPOS_ENLAZABLES):
             continue
         for ejercicio in ficha.material_por_ejercicio():
-            if tipos.get(ejercicio.bloque_id) in patrones.TIPOS_DE_PATRON:
+            if tipos.get(ejercicio.bloque_id) in patrones.TIPOS_ENLAZABLES:
                 icono, titulo, tipo = ejercicio.describir()
                 opciones.append((ejercicio.pk, f"{icono} {titulo} ({tipo})"))
     return opciones
+
+
+# --- Partituras: riffs, arpegios y acompañamientos nota a nota (fase 134) -------
+
+
+@register.filter
+def partitura_json(valor):
+    """Lo que el navegador necesita de un bloque `partitura`."""
+    from musica.services import partituras
+
+    return json.dumps(partituras.para_el_navegador(valor))
+
+
+@register.filter
+def nombre_de_partitura(valor):
+    from musica.services import partituras
+
+    return partituras.NOMBRES.get(valor.get("instrumento"), partituras.NOMBRES[partituras.UKELELE])

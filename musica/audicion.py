@@ -285,6 +285,47 @@ def editar_patron(request, page_id, bloque_id):
     return _editar_patron(request, page_id, bloque_id, patrones.PIANO)
 
 
+# Partituras (fase 134): un riff o un arpegio escrito nota a nota, en alphaTex.
+
+
+@require_POST
+def anadir_partitura(request, page_id):
+    from musica.services import partituras
+
+    ficha, error = _ficha_editable(request, page_id)
+    if error:
+        return error
+    try:
+        valor = partituras.valor_de_partitura(request.POST)
+    except partituras.PartituraNoValida as e:
+        return _no_guardado(request, ficha, "nueva-partitura", e)
+    audicion.anadir(ficha, "partitura", valor)
+    audicion.guardar(ficha, request.user)
+    return _responder(request, ficha)
+
+
+@require_POST
+def editar_partitura(request, page_id, bloque_id):
+    from musica.services import partituras
+
+    ficha, error = _ficha_editable(request, page_id)
+    if error:
+        return error
+    try:
+        if audicion.tipo_de(ficha, bloque_id) != "partitura":
+            raise audicion.EjercicioNoEncontrado(bloque_id)
+        anterior = audicion.valor_crudo(ficha, bloque_id)
+    except audicion.EjercicioNoEncontrado:
+        return HttpResponseNotFound("Esa partitura ya no está en la ficha.")
+    try:
+        valor = partituras.valor_de_partitura(request.POST, anterior)
+    except partituras.PartituraNoValida as e:
+        return _no_guardado(request, ficha, bloque_id, e)
+    audicion.reemplazar(ficha, bloque_id, valor)
+    audicion.guardar(ficha, request.user)
+    return _responder(request, ficha)
+
+
 # Rasgueos de ukelele (fase 132): el mismo camino, con su catálogo.
 
 

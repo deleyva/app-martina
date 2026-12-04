@@ -284,6 +284,34 @@ class PatronPianoBlock(StructBlock):
         label = "Patrón de piano"
 
 
+class PartituraBlock(StructBlock):
+    """Un riff, un arpegio o un acompañamiento escrito nota a nota (fase 134).
+
+    No es un patrón del catálogo: es música concreta de una canción, en
+    alphaTex. El ukelele sale con pentagrama y tablatura; el piano, con dos
+    pentagramas. Lo pinta y lo toca alphaTab (`static/js/src/partitura.js`).
+    """
+
+    titulo = CharBlock(max_length=120, required=False)
+    instrumento = ChoiceBlock(choices=[("ukelele", "Ukelele"), ("piano", "Piano")], default="ukelele")
+    tex = TextBlock(help_text="Las notas en alphaTex. Ukelele: traste.cuerda (la cuerda 1 es la más aguda)")
+    tempo = IntegerBlock(default=80, min_value=40, max_value=200)
+
+    def clean(self, value):
+        from musica.services import partituras
+
+        limpio = super().clean(value)
+        try:
+            limpio.update(partituras.valor_de_partitura(dict(limpio), {"tempo": limpio.get("tempo")}))
+        except partituras.PartituraNoValida as e:
+            raise StructBlockValidationError(non_block_errors=[str(e)]) from None
+        return limpio
+
+    class Meta:
+        icon = "doc-full"
+        label = "Partitura"
+
+
 class PatronRasgueoBlock(StructBlock):
     """Un rasgueo de ukelele sobre una progresión (fase 132).
 
@@ -314,7 +342,7 @@ class PatronRasgueoBlock(StructBlock):
         label = "Rasgueo de ukelele"
 
 
-TIPOS_DE_EJERCICIO = ("audiometrico", "dictado_abc", "dictado_imagen", "patron_piano", "patron_rasgueo")
+TIPOS_DE_EJERCICIO = ("audiometrico", "dictado_abc", "dictado_imagen", "patron_piano", "patron_rasgueo", "partitura")
 
 
 class SlideBlock(StructBlock):
@@ -351,6 +379,7 @@ class DictadoPage(Page):
             ("dictado_imagen", DictadoImagenBlock()),
             ("patron_piano", PatronPianoBlock()),
             ("patron_rasgueo", PatronRasgueoBlock()),
+            ("partitura", PartituraBlock()),
         ],
         blank=True,
         help_text=(
@@ -371,12 +400,21 @@ class DictadoPage(Page):
         El índice del libro la rotula entonces «Ficha de piano». Una ficha
         vacía o mezclada sigue siendo «de audición», como hasta ahora.
         """
-        return {b.block_type for b in self.content} == {"patron_piano"}
+        return self._es_ficha_de("patron_piano", "piano")
+
+    def _es_ficha_de(self, tipo_de_patron, instrumento):
+        """¿Todo son patrones de ese tipo o partituras de ese instrumento? (fase 134)."""
+        bloques = list(self.content)
+        return bool(bloques) and all(
+            b.block_type == tipo_de_patron
+            or (b.block_type == "partitura" and b.value.get("instrumento") == instrumento)
+            for b in bloques
+        )
 
     @property
     def es_ficha_de_ukelele(self):
         """¿Todo lo que tiene son rasgueos de ukelele? (fase 132). Como la de piano."""
-        return {b.block_type for b in self.content} == {"patron_rasgueo"}
+        return self._es_ficha_de("patron_rasgueo", "ukelele")
 
     # Fase 112: el material de una ficha nueva son sus ejercicios, uno a uno
     # (`material_por_ejercicio`); solo la ficha antigua de bloques sueltos se
@@ -2758,6 +2796,15 @@ class EjercicioDeFicha(models.Model):
             tipo = f"Rasgueo de ukelele · {patron}" if patron else "Rasgueo de ukelele"
             nombre = patrones.titulo_de(valor, patrones.RASGUEO)
             return "🎸", f"{self.ficha.title} · {numero} · {nombre}", tipo
+        if bloque.block_type == "partitura":
+            from musica.services import partituras
+
+            instrumento = valor.get("instrumento") if valor.get("instrumento") in partituras.NOMBRES else partituras.UKELELE
+            return (
+                partituras.ICONOS[instrumento],
+                f"{self.ficha.title} · {numero} · {partituras.titulo_de(valor)}",
+                partituras.NOMBRES[instrumento],
+            )
         if bloque.block_type == "audiometrico":
             from musica.services.audicion import etiqueta_de_cents
 
@@ -2851,8 +2898,11 @@ class PatronDeCancion(models.Model):
         from musica.services import patrones
 
         bloque, _ = self.ejercicio.bloque_y_numero()
-        if bloque is None or bloque.block_type not in patrones.TIPOS_DE_PATRON:
+        if bloque is None or bloque.block_type not in patrones.TIPOS_ENLAZABLES:
             return None
+        if bloque.block_type == patrones.PARTITURA:
+            # Una partitura es música concreta: en la canción sale tal cual (fase 134).
+            return dict(bloque.value)
         cancion = self.cancion
         return patrones.en_la_cancion(dict(bloque.value), cancion.key_fifths, cancion.tempo_bpm)
 

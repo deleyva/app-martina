@@ -65,6 +65,13 @@ urlpatterns = [
         audicion.editar_rasgueo,
         name="editar_rasgueo",
     ),
+    # Partituras: riffs y arpegios nota a nota (fase 134).
+    path("fichas/<int:page_id>/partitura/", audicion.anadir_partitura, name="anadir_partitura"),
+    path(
+        "fichas/<int:page_id>/ejercicios/<str:bloque_id>/partitura/",
+        audicion.editar_partitura,
+        name="editar_partitura",
+    ),
     # Canciones y patrones enlazados en los dos sentidos (fase 132).
     path(
         "fichas/<int:page_id>/ejercicios/<str:bloque_id>/canciones/",

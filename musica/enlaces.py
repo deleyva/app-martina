@@ -54,7 +54,7 @@ def enlazar_cancion(request, page_id, bloque_id):
     if error:
         return error
     try:
-        if audicion.tipo_de(ficha, bloque_id) not in patrones.TIPOS_DE_PATRON:
+        if audicion.tipo_de(ficha, bloque_id) not in patrones.TIPOS_ENLAZABLES:
             raise audicion.EjercicioNoEncontrado(bloque_id)
     except audicion.EjercicioNoEncontrado:
         return HttpResponseNotFound("Ese patrón ya no está en la ficha.")
@@ -80,7 +80,7 @@ def enlazar_patron(request, page_id):
     except (ValueError, EjercicioDeFicha.DoesNotExist):
         return HttpResponseBadRequest("Elige un patrón.")
     bloque, _ = ejercicio.bloque_y_numero()
-    if bloque is None or bloque.block_type not in patrones.TIPOS_DE_PATRON:
+    if bloque is None or bloque.block_type not in patrones.TIPOS_ENLAZABLES:
         return HttpResponseBadRequest("Eso no es un patrón.")
     _crear(cancion, ejercicio, request.POST)
     return redirect((cancion.get_url(request) or "/") + "#para-tocarla")
