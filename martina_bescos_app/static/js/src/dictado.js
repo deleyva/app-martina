@@ -227,16 +227,26 @@ function cargarScript(src, global) {
 
 // Un solo motor para toda la página: el banco se descarga una vez.
 let motor = null;
+let creando = null; // la promesa del motor mientras se crea
 let ctx = null;
 let sonando = null; // el reproductor que suena ahora
 
-async function elMotor(urls) {
-  if (motor) return motor;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  ctx = ctx || new AC();
-  await cargarScript(urls.motor, "MotorMidi");
-  motor = await window.MotorMidi.crear(ctx, { procesador: urls.procesador, banco: urls.banco });
-  return motor;
+// Crear el motor tarda (el banco son 5 MB), y quien pulsa dos veces «Tocar»
+// mientras tanto llama aquí dos veces. Cada llamada creaba su motor: sonaban
+// dos pianos y «Parar» solo callaba el último (2026-12-04). Por eso todas las
+// llamadas esperan a la misma promesa; si falla, la siguiente lo reintenta.
+export function elMotor(urls) {
+  if (motor) return Promise.resolve(motor);
+  if (!creando) {
+    creando = (async () => {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = ctx || new AC();
+      await cargarScript(urls.motor, "MotorMidi");
+      motor = await window.MotorMidi.crear(ctx, { procesador: urls.procesador, banco: urls.banco });
+      return motor;
+    })().finally(() => { creando = null; });
+  }
+  return creando;
 }
 
 // El turno de sonar. En la página solo suena un reproductor a la vez, sea un
@@ -334,7 +344,10 @@ function montarDictado(el) {
     m.mezclar(new Map([[CANAL_MELODIA, { mudo: !!(yo && yo.checked), ganancia: 1 }]]));
   }
 
+  let preparando = false; // un segundo clic mientras se prepara no hace nada
   async function tocarDesde(segundo) {
+    if (preparando) return;
+    preparando = true;
     try {
       decir("Preparando…");
       await preparar();
@@ -356,6 +369,8 @@ function montarDictado(el) {
     } catch (e) {
       console.error("[dictado]", e);
       decir("No se pudo tocar: " + e.message);
+    } finally {
+      preparando = false;
     }
   }
 

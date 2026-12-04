@@ -2,7 +2,7 @@
 slug: app-martina
 phase: complete
 progress: true
-iteration: 80
+iteration: 81
 principal_stated_goal: "Yo solo quiero añadir evidencias tal cual están diseñadas en la aplicación de Notas. Por favor, copiala. Usa en vez de HTMLX, usa, en fin, haz lo que sea, pero que sea igual visualmente. Me gusta mucho esa forma de calificar, esa aplicación que hicimos."
 updated: 2026-12-03
 ---
@@ -7808,3 +7808,23 @@ La ficha
 - 2026-12-03 · **Batería entera en Postgres:** 2.387 passed, 5 skipped y los 5 fallos de la línea base (2 de `cms`, 3 de `incidencias`), los mismos de la fase 114.
 - 2026-12-03 · **Rama local `fase-130`, sin push.** Para desplegar: llevarla a `main` (`git merge --ff-only fase-130` si `main` no se ha movido; si se ha movido, `git rebase`), empujar y `just deploy-production`, que aplica `musica.0018_fase_130` (solo la definición del StreamField; no toca datos).
 - 2026-12-03 · **Desplegada con el «despliega» de Jesús.** Antes: `main` y `origin/main` en `2930fe5`, así que `main` pasó a `0fb8815` sin mezcla (avance directo; el árbol ya era el de la rama). Sin copia previa de la base: la migración solo cambia la definición del StreamField. Push `2930fe5..0fb8815` y `just deploy-production`: `exit=0`, el servidor en `0fb8815`, `Applying musica.0018_fase_130... OK`. **En el Chrome de Jesús, en la ficha «I – V – IV – I en menor» del libro «Piano por progresiones»:** se sirven `patron_piano.6b599bb59c1d.js` (con `escribirAbc` y 7 patrones) y el banco `MuseScore_General_fichas.49d38e307632.sf3`, 200, 5.491.324 bytes, `immutable` y el mismo sha256 que en local (`7568451b…6e3e`). Los cuatro patrones que ya había se pintan como antes, sin el mando de digitación y con `porLinea: 0`; el editor ofrece los dos patrones nuevos y «Compases por línea» (Automático, 1-4). Montado solo en la pestaña, con el bloque de la propia página, «bajan y luego suben» en Do (`I V I IV V I`): 3 compases por línea, dos líneas de 8va con su rótulo y la digitación en los pasos del pulgar (captura vista). Clic real en «▶ Tocar»: el rótulo avanza por «Compás 2 de 6»… con el compás en azul, y un `AnalyserNode` sobre la salida del motor da un nivel entre 0,010 y 0,030 sin caer a cero; en el compás 4, ya bajo la 8va, la nota dominante llega a 1.184 Hz (re6), la altura real. Parado y quitado de la página; sin errores de la app en la consola (solo los avisos de accesibilidad de la barra de Wagtail, que ya estaban). C945 reescrito: su enunciado aún decía «tres o más notas por encima del la5», la regla que tumbó la captura de Mi♭; la evidencia ya era la de la regla nueva.
+
+## Fase 131 — «Parar» no paraba: dos clics en «Tocar» creaban dos pianos (2026-12-04) · ARREGLADA Y PROBADA EN LOCAL, SIN DESPLEGAR; FALTA EL «DESPLIEGA» DE JESÚS (sin migraciones)
+
+**Problema.** Jesús, el 2026-12-04: «una vez que le doy al play y empieza a reproducir el patrón, cuando le doy a parar, no funciona: no para». `elMotor` (`dictado.js`), que crea el único motor de la página, solo miraba si el motor ya existía. Dos llamadas mientras se creaba (dos clics en «Tocar» mientras baja el banco, que tras el despliegue de la fase 130 se descarga entero otra vez) creaban dos sintetizadores conectados a los altavoces. «Parar» callaba el que quedaba guardado, el otro seguía sonando y el botón «Parar» desaparecía, así que solo se callaba recargando. Afecta igual a los dictados, que usan el mismo motor. Venía de la fase 114; no lo trajo la 130.
+
+### Claims
+
+- [x] **C950** — En producción, dos clics seguidos en «Tocar» crean dos motores y «Parar» no calla uno de ellos (reproducción antes de arreglar). *Falsador: Chrome con la sesión de Jesús, ficha «I – V – IV – I en menor», contando los `AudioWorkletNode` y midiendo la salida de cada uno.* **Evidencia:** con un solo clic, «Parar» deja la salida en 0 en 0,4 s. Con doble clic real en «Tocar» del segundo patrón: 2 nodos de sintetizador y 2 conexiones al destino, los dos sonando (0,013 y 0,013). Tras un clic real en «Parar», uno cae a 0 y el otro sigue entre 0,005 y 0,033 durante los 4 s medidos, con el botón «Parar» ya escondido. Se calló recargando.
+- [x] **C951** — Las llamadas a `elMotor` que llegan mientras se crea el motor esperan a la misma promesa, y si la creación falla la siguiente llamada lo reintenta. *Falsador: bun:test que tiene que fallar con el código de antes.* **Evidencia:** test «el motor de la página» en `dictado.test.js`: dos llamadas que fallan comparten un solo intento; luego tres llamadas dan un solo motor y una cuarta lo reutiliza (`crear` llamado 2 veces en total). Con el `elMotor` anterior (solo exportado para la prueba) el test falla: la segunda creación se queda esperando. Con el nuevo, en verde. Además, «Tocar» de los patrones y de los dictados no hace nada mientras se prepara (`preparando`), para que dos cargas del MIDI no se pisen el aviso `songChange`.
+- [x] **C952** — En local, el mismo doble clic deja un solo motor y «Parar» calla. *Falsador: Chrome local, ficha «Escalas de dos octavas (prueba 130)».* **Evidencia:** el `elMotor` servido es el nuevo; doble clic real en «Tocar» del patrón de escalas: 1 nodo de sintetizador, «Compás 1 de 6», salida entre 0,012 y 0,027. Clic real en «Parar»: 0,0002 a los 0,25 s y 0 los 4 s siguientes, el secuenciador en pausa, el botón escondido y sin errores en la consola.
+- [ ] **C953** — Desplegada, en producción el doble clic deja un solo motor y «Parar» calla, y un dictado sigue tocando y parando. *Falsador: Chrome con la sesión de Jesús.* Pendiente del «despliega».
+
+### Anti-claims
+
+- **Anti-A** — Nada cambia para quien pulsa una vez: mismo camino, mismo motor. *Evidencia:* las 200 pruebas de JavaScript en verde; solo cambian los bundles `dictado.js` (7.752 bytes) y `patron_piano.js` (17.987), sin `sourceMappingURL`.
+
+### Log
+
+- 2026-12-04 · Al empezar la reproducción, en el Chrome de Jesús el audio no arrancaba en ninguna página (un `AudioContext` nuevo no avanzaba su reloj); minutos después funcionaba solo. No era de la app y no se tocó nada por ello.
+- 2026-12-04 · Docker estaba parado: se arrancó Docker Desktop y el stack local para la prueba de C952.

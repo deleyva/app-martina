@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CANAL_CLAQUETA, CANAL_MELODIA, CLAQUETA, DO_RITMICO, TIMBRES, VEL_MELODIA, aMidi, analizar, parejas, planDictado, pulsos } from "./dictado.js";
+import { CANAL_CLAQUETA, CANAL_MELODIA, CLAQUETA, DO_RITMICO, TIMBRES, VEL_MELODIA, aMidi, analizar, elMotor, parejas, planDictado, pulsos } from "./dictado.js";
 
 // El mismo abcjs que sirve la página.
 const ABCJS = require("../../vendor/abcjs/abcjs-basic-min.js");
@@ -259,5 +259,53 @@ describe("los dictados suenan como antes de la fase 114", () => {
 
   test("y la huella falla si cambia un solo canal", () => {
     expect(huella(aMidi(plan, { programa: 0, canales: [0, 1] }))).not.toBe(huella(aMidi(plan, { programa: 0 })));
+  });
+});
+
+// 2026-12-04: dos clics en «Tocar» mientras se descargaba el banco creaban dos
+// motores; sonaban dos pianos y «Parar» solo callaba uno.
+describe("el motor de la página", () => {
+  test("las llamadas que llegan mientras se crea esperan al mismo motor, y un fallo deja reintentar", async () => {
+    const antes = globalThis.window;
+    let creados = 0;
+    let fallar = true;
+    let soltar = null;
+    // `crear` se llama tras unas vueltas de microtareas: se espera a que esté esperando.
+    const soltarCuandoEspere = async () => {
+      for (let i = 0; i < 100 && !soltar; i++) await Promise.resolve();
+      const s = soltar;
+      soltar = null;
+      s();
+    };
+    globalThis.window = {
+      AudioContext: class {},
+      MotorMidi: {
+        crear: async () => {
+          creados++;
+          await new Promise((ok) => { soltar = ok; });
+          if (fallar) throw new Error("sin banco");
+          return { n: creados };
+        },
+      },
+    };
+    try {
+      // Primero falla: las dos llamadas comparten el fallo y no se queda colgado.
+      const f1 = elMotor({}), f2 = elMotor({});
+      await soltarCuandoEspere();
+      expect((await Promise.allSettled([f1, f2])).map((r) => r.status)).toEqual(["rejected", "rejected"]);
+      expect(creados).toBe(1);
+      // Luego sale bien: tres llamadas, un motor.
+      fallar = false;
+      const a = elMotor({}), b = elMotor({}), c = elMotor({});
+      await soltarCuandoEspere();
+      const [ma, mb, mc] = await Promise.all([a, b, c]);
+      expect(creados).toBe(2);
+      expect(mb).toBe(ma);
+      expect(mc).toBe(ma);
+      expect(await elMotor({})).toBe(ma);
+      expect(creados).toBe(2);
+    } finally {
+      globalThis.window = antes;
+    }
   });
 });

@@ -615,6 +615,7 @@ function montarPatron(el) {
   let plan = null;
   let cargado = false;
   let enMarcha = false;
+  let preparando = false; // un segundo clic en «Tocar» mientras se prepara no hace nada
   let pintado = "";
   let marcado = -2;
 
@@ -702,6 +703,8 @@ function montarPatron(el) {
   }
 
   async function tocar() {
+    if (preparando) return;
+    preparando = true;
     try {
       decir("Preparando…");
       if (!plan) plan = planPatron(losCompases(), { tempo: datos.tempo, claqueta: D.CLAQUETA, canalClaqueta: D.CANAL_CLAQUETA });
@@ -722,6 +725,8 @@ function montarPatron(el) {
     } catch (e) {
       console.error("[patrón de piano]", e);
       decir("No se pudo tocar: " + e.message);
+    } finally {
+      preparando = false;
     }
   }
 
