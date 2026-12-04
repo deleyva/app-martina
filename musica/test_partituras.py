@@ -77,6 +77,11 @@ class ServicioTest(SimpleTestCase):
     def test_lo_que_viaja_al_navegador(self):
         datos = partituras.para_el_navegador(RIFF)
         self.assertEqual((datos["instrumento"], datos["tempo"]), ("ukelele", 96))
+        # Cabecera y notas por separado, para transportar: juntas son el texto entero.
+        self.assertEqual(datos["cabecera"] + "\n.\n" + datos["cuerpo"], datos["tex"])
+        self.assertEqual(datos["cuerpo"], RIFF["tex"])
+        propia = partituras.para_el_navegador({**RIFF, "tex": "\\tempo 60 . 0.1.1"})
+        self.assertEqual((propia["cabecera"], propia["cuerpo"]), ("", propia["tex"]))
         self.assertTrue(datos["tex"].startswith("\\tempo 96"))
         # Un bloque roto no rompe la página.
         self.assertEqual(partituras.para_el_navegador({})["instrumento"], "ukelele")

@@ -77,8 +77,20 @@ function permutaciones(lista) {
 // Dónde se tocan las notas de un mismo golpe: [{ string, fret }] en el orden
 // de `alturas`, con la posición más baja posible y una cuerda para cada nota.
 // `null` si no caben (más notas que cuerdas, o alguna por debajo de todas).
+//
+// Una nota suelta no va a la cuerda reentrante (el sol agudo de la cuarta del
+// ukelele) si cabe en las otras: una línea se toca seguida por las tres
+// cuerdas que suben, y el sol es el del traste 3 de la segunda, no la cuarta
+// al aire (petición de Jesús, 2026-12-04). Los acordes usan las cuatro.
 export function recolocar(alturas, afinacion) {
-  const cuerdas = afinacion.map((_, i) => i + 1);
+  if (alturas.length === 1 && afinacion.length > 1 && afinacion[afinacion.length - 1] > afinacion[afinacion.length - 2]) {
+    const sinReentrante = recolocarEn(alturas, afinacion, afinacion.map((_, i) => i + 1).slice(1));
+    if (sinReentrante) return sinReentrante;
+  }
+  return recolocarEn(alturas, afinacion, afinacion.map((_, i) => i + 1));
+}
+
+function recolocarEn(alturas, afinacion, cuerdas) {
   if (!alturas.length || alturas.length > cuerdas.length) return alturas.length ? null : [];
   const alAire = (s) => afinacion[afinacion.length - s];
   let mejor = null;
@@ -157,6 +169,43 @@ export function avisoDe(informe) {
   return avisos.join(" ");
 }
 
+// Lo que escribe el exportador de alphaTab, dejado como lo escribiría una
+// persona: sin la cabecera que pone el servidor, un compás por línea y sin los
+// valores por defecto. Es el texto que se enseña para retocar y el que se guarda.
+const DE_SOBRA = [/^\\tuning\b/i, /^\\displaytranspose\b/i, /^\\accidentals auto$/i, /^\\ottava regular$/i,
+                  /^\\simile none$/i, /^\\ts \(4 4\)$/i];
+export function aCuerpo(exportado, { pentagramas = false } = {}) {
+  const lineas = exportado.split("\n").map((l) => l.trim()).filter(Boolean);
+  const variosPentagramas = lineas.filter((l) => /^\\staff\b/.test(l)).length > 1;
+  const salida = [];
+  let compas = [];
+  let tempoVisto = false;
+  const cerrar = (barra) => {
+    if (compas.length || barra) salida.push([...compas, ...(barra ? ["|"] : [])].join(" "));
+    compas = [];
+  };
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i];
+    if (/^\\track\b/.test(l)) { while (i < lineas.length && lineas[i] !== "}") i++; continue; }
+    if (/^\\staff\b/.test(l)) {
+      const dentro = [];
+      while (++i < lineas.length && lineas[i] !== "}") dentro.push(lineas[i]);
+      cerrar(false);
+      if (pentagramas || variosPentagramas) salida.push(`\\staff{${dentro.join(" ")}}`);
+      continue;
+    }
+    if (/^\\tempo\b/i.test(l) && !tempoVisto) { tempoVisto = true; continue; }
+    if (DE_SOBRA.some((r) => r.test(l))) continue;
+    // La clave de sol es la que sale sola; en el piano se deja, que distingue las manos.
+    if (!(pentagramas || variosPentagramas) && /^\\clef g2$/i.test(l)) continue;
+    if (l === "|") { cerrar(true); continue; }
+    // La dinámica y el instrumento que el exportador pone en la primera nota.
+    compas.push(l.replace(/\{dy f( instrument \w+)?\}/, "").replace(/ instrument \w+\}/, "}"));
+  }
+  cerrar(false);
+  return salida.join("\n");
+}
+
 // La armadura con la que está escrita: { quintas, menor }.
 export function armaduraDe(score) {
   const c = score.tracks[0] && score.tracks[0].staves[0] && score.tracks[0].staves[0].bars[0];
@@ -191,6 +240,7 @@ function montarPartitura(el) {
   const selTono = q("[data-pt-tonalidad]");
   const aviso = q("[data-pt-aviso]");
   const guardar = q("[data-pt-guardar]");
+  const editor = q(".fa-editar textarea[name=tex]");
   if (!at || !lienzo) {
     if (estado) estado.textContent = "No se ha podido cargar el visor de partituras.";
     return;
@@ -250,15 +300,24 @@ function montarPartitura(el) {
       const enOriginal = !original || quintas === original.quintas;
       if (aviso) aviso.textContent = "";
       if (guardar) guardar.hidden = true;
-      if (enOriginal) { api.tex(datos.tex); return; }
+      if (enOriginal) {
+        if (editor) editor.value = datos.cuerpo;
+        api.tex(datos.tex);
+        return;
+      }
       try {
         const r = transportarTex(at, datos.tex, quintas, api.settings);
+        // Con la cabecera del servidor, el texto vuelve a ser solo las notas.
+        const cuerpo = datos.cabecera ? aCuerpo(r.tex, { pentagramas: datos.instrumento === "piano" }) : r.tex;
         if (aviso) aviso.textContent = avisoDe(r.informe);
         if (guardar) {
           guardar.hidden = false;
-          guardar.querySelector("[name=tex]").value = r.tex;
+          guardar.querySelector("[name=tex]").value = cuerpo;
         }
-        api.tex(r.tex);
+        // El texto de «Editar la partitura» sigue al tono que se ve: ahí se
+        // retoca la digitación, y solo queda fijo al guardar.
+        if (editor) editor.value = cuerpo;
+        api.tex(datos.cabecera ? datos.cabecera + "\n.\n" + cuerpo : cuerpo);
       } catch (e) {
         if (aviso) aviso.textContent = "No se ha podido transportar: " + ((e && e.message) || e);
         selTono.value = String(original.quintas);
@@ -274,5 +333,5 @@ export function montar(raiz) {
 }
 
 if (typeof window !== "undefined") {
-  window.Partitura = { montar, ajustesDe, velocidad, transportarTex, transportarModelo, recolocar };
+  window.Partitura = { montar, ajustesDe, velocidad, transportarTex, transportarModelo, recolocar, aCuerpo };
 }

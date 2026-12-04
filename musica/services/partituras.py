@@ -81,14 +81,20 @@ def trae_cabecera(tex):
     return any(marca in tex for marca in _MARCAS_DE_CABECERA)
 
 
+def cabecera_de(valor):
+    """La cabecera que pone el servidor, o "" si el texto trae la suya."""
+    if trae_cabecera(valor.get("tex") or ""):
+        return ""
+    instrumento = valor.get("instrumento") if valor.get("instrumento") in _CABECERAS else UKELELE
+    tempo = _tempo(valor.get("tempo"), TEMPO_POR_DEFECTO)
+    return f"\\tempo {tempo} {_CABECERAS[instrumento]}"
+
+
 def tex_completo(valor):
     """El alphaTex que se le da al navegador: cabecera más notas."""
     tex = (valor.get("tex") or "").strip()
-    if trae_cabecera(tex):
-        return tex
-    instrumento = valor.get("instrumento") if valor.get("instrumento") in _CABECERAS else UKELELE
-    tempo = _tempo(valor.get("tempo"), TEMPO_POR_DEFECTO)
-    return f"\\tempo {tempo} {_CABECERAS[instrumento]}\n.\n{tex}"
+    cabecera = cabecera_de(valor)
+    return f"{cabecera}\n.\n{tex}" if cabecera else tex
 
 
 def tempo_de(valor):
@@ -113,6 +119,10 @@ def para_el_navegador(valor):
         "instrumento": instrumento,
         "tex": tex_completo(valor),
         "tempo": tempo_de(valor),
+        # Para transportar (fase 135): el navegador vuelve a montar el texto
+        # con la misma cabecera y enseña solo las notas.
+        "cabecera": cabecera_de(valor),
+        "cuerpo": (valor.get("tex") or "").strip(),
     }
 
 

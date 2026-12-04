@@ -7970,8 +7970,14 @@ Lo de siempre
 - [x] **C993** — «Guardar en este tono» deja la partitura escrita en el tono nuevo y solo lo ve quien edita. *Evidencia: Chrome, el arpegio de la ficha 1075 guardado en Re mayor: al recargar sale en Re, con el desplegable en «Re mayor» y a la altura correcta; pytest para quién ve el botón.*
 - [x] **C994** — Una partitura guardada así manda su tempo escrito al reproductor. *Evidencia: pytest (`tempo_de`).*
 - [x] **C995** — Sin migración. `pytest musica my_library clases` y `bun test` en verde; `makemigrations --check` limpio.
-- [ ] **C996** — Lo guardado tras transportar es el texto que escribe alphaTab: válido, pero una nota por línea y con su cabecera entera, más incómodo de retocar a mano que el original. Aceptado por ahora; si molesta, se reescribe compacto.
+- [x] **C996** — (resuelto por C999) Lo guardado tras transportar es el texto que escribe alphaTab: válido, pero una nota por línea y con su cabecera entera, más incómodo de retocar a mano que el original. Aceptado por ahora; si molesta, se reescribe compacto.
 - [ ] **C997** — Probado por Jesús con un riff real. `[DEFERRED-VERIFY]`
+
+### Corrección de Jesús (2026-12-04, tras probarlo)
+«Para el ukelele, me gustaría siempre elegir el sol más cercano, no el sol de la cuarta cuerda agudo […] Me gustaría que, si lo transporto, cambiara también el texto y solo se quedara fijo si lo guardo. Así podría editar esos sol.»
+- [x] **C998** — Una nota suelta no va a la cuarta cuerda si cabe en las otras tres: el sol es el traste 3 de la segunda. Los acordes siguen usando las cuatro. *Evidencia: bun:test; Chrome, el bajo de Stand by Me a Do y a La.* El riff local (1076) reescrito con el sol en 3.2.
+- [x] **C999** — Al transportar, el texto de «Editar la partitura» pasa al tono que se ve, en el mismo formato en que se escribe (solo las notas, un compás por línea), y vuelve al original al volver al tono guardado; solo queda fijo al guardar. Cierra C996: ya no se guarda el texto largo del exportador. *Evidencia: bun:test (`aCuerpo`) y Chrome en las fichas 1076 (ukelele) y 1073 (piano, dos pentagramas): el texto compacto se vuelve a leer y a pintar sin error.*
+- Sin repetir la batería completa de pytest tras este cambio: solo `musica/test_partituras.py` (14 en verde) y `bun test` entero.
 
 ### Fuera de alcance
 - Elegir entre varias digitaciones posibles o fijar una posición (todo en el traste 5, por ejemplo).

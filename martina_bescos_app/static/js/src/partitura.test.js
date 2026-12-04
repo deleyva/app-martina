@@ -39,7 +39,7 @@ test("la velocidad lleva la partitura al tempo pedido, dentro de lo que se puede
 });
 
 // --- Transporte (fase 135) ---------------------------------------------------
-import { armaduraDe, avisoDe, octavasQueFaltan, recolocar, semitonosEntre, tonalidades, transportarModelo } from "./partitura.js";
+import { aCuerpo, armaduraDe, avisoDe, octavasQueFaltan, recolocar, semitonosEntre, tonalidades, transportarModelo } from "./partitura.js";
 
 // La afinación como la da alphaTab: de la primera cuerda a la cuarta. Su
 // cuerda 1 es la cuarta de la tablatura (sol), y la 4, la primera (la).
@@ -72,7 +72,12 @@ test("de una armadura a otra por el camino más corto", () => {
 });
 
 test("una nota suelta va a la posición más baja", () => {
-  expect(recolocar([67], UKE)).toEqual([{ string: 1, fret: 0 }]); // sol: cuarta al aire
+  // El sol es el del traste 3 de la segunda, no la cuarta al aire: una línea no salta a la cuerda reentrante.
+  expect(recolocar([67], UKE)).toEqual([{ string: 3, fret: 3 }]);
+  expect(recolocar([68], UKE)).toEqual([{ string: 3, fret: 4 }]);
+  expect(recolocar([69], UKE)).toEqual([{ string: 4, fret: 0 }]); // la: primera al aire
+  // En una guitarra no hay cuerda reentrante: nada cambia.
+  expect(recolocar([40], [64, 59, 55, 50, 45, 40])).toEqual([{ string: 1, fret: 0 }]);
   expect(recolocar([60], UKE)).toEqual([{ string: 2, fret: 0 }]); // do: tercera al aire
   expect(recolocar([66], UKE)).toEqual([{ string: 3, fret: 2 }]); // fa sostenido: segunda, traste 2
   expect(recolocar([72], UKE)).toEqual([{ string: 4, fret: 3 }]); // do agudo: primera, traste 3
@@ -112,8 +117,9 @@ test("el bajo de Stand by Me, de Sol a La, recalcula los trastes", () => {
   expect(armaduraDe(s)).toEqual({ quintas: 1, menor: false });
   const informe = transportarModelo(s, semitonosEntre(1, 3), 3);
   const notas = s.tracks[0].staves[0].bars[0].voices[0].beats.map((b) => b.notes[0]);
-  expect(notas).toEqual([{ string: 4, fret: 0 }, undefined, { string: 3, fret: 0 }, { string: 1, fret: 1 }]);
-  expect(informe).toEqual({ octavas: 0, trasteMaximo: 1, fuera: 0 });
+  // la (1ª al aire), mi (2ª al aire) y sol sostenido (2ª traste 4, no la 4ª traste 1).
+  expect(notas).toEqual([{ string: 4, fret: 0 }, undefined, { string: 3, fret: 0 }, { string: 3, fret: 4 }]);
+  expect(informe).toEqual({ octavas: 0, trasteMaximo: 4, fuera: 0 });
   expect(s.tracks[0].staves[0].bars[0].keySignature).toBe(3);
   expect(avisoDe(informe)).toBe("");
 });
@@ -141,4 +147,32 @@ test("sin mover nada, un acorde se queda donde estaba; y los avisos se dicen en 
   const informe = transportarModelo(s, 0, 1);
   expect(informe).toEqual({ octavas: 0, trasteMaximo: 0, fuera: 0 });
   expect(avisoDe({ octavas: 0, trasteMaximo: 3, fuera: 2 })).toBe("2 acordes no caben en este tono y se quedan como estaban.");
+});
+
+test("lo que exporta alphaTab vuelve a ser un texto de persona: ukelele", () => {
+  const exportado = [
+    '\\track "" {', "  volume 15", "  balance 8", "  instrument acousticguitarnylon", "}",
+    "  \\staff {", "    score", "    tabs", "  }",
+    "    \\tuning (A4 E4 C4 G4)", "    \\displaytranspose 0", "    \\ts (4 4)", "    \\tempo 120",
+    "    \\accidentals auto", "    \\clef g2", "    \\ottava regular", "    \\simile none", "    \\ks a",
+    "      0.1.4{dy f instrument acousticguitarnylon}", "      r.8", "      0.1.8", "      r.4", "      0.2.8", "      4.2.8",
+    "    |", "      0.1.4", "      r.8", "      (0.1 0.2).2{dy p}", "",
+  ].join("\n");
+  expect(aCuerpo(exportado)).toBe("\\ks a 0.1.4 r.8 0.1.8 r.4 0.2.8 4.2.8 |\n0.1.4 r.8 (0.1 0.2).2{dy p}");
+});
+
+test("y piano, con sus dos pentagramas", () => {
+  const exportado = [
+    '\\track "" {', "  instrument acousticgrandpiano", "}",
+    "  \\staff {", "    score", "  }", "    \\ts (4 4)", "    \\tempo 80", "    \\clef g2", "    \\ks g",
+    "      (G3 B3 D4).4{dy f instrument acousticgrandpiano}", "      (G3 B3 D4).4",
+    "  \\staff {", "    score", "  }", "    \\clef f4", "    \\ks g", "      G2.2{dy f}", "      D3.2",
+  ].join("\n");
+  expect(aCuerpo(exportado)).toBe(
+    "\\staff{score}\n\\clef g2 \\ks g (G3 B3 D4).4 (G3 B3 D4).4\n\\staff{score}\n\\clef f4 \\ks g G2.2 D3.2",
+  );
+  // Un piano de una sola mano conserva su pentagrama si se le pide.
+  const una = exportado.split("\n").slice(0, 12).join("\n");
+  expect(aCuerpo(una, { pentagramas: true }).startsWith("\\staff{score}\n")).toBe(true);
+  expect(aCuerpo(una).startsWith("\\ks g")).toBe(true);
 });
