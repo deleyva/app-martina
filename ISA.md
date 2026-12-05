@@ -7982,3 +7982,12 @@ Lo de siempre
 ### Fuera de alcance
 - Elegir entre varias digitaciones posibles o fijar una posición (todo en el traste 5, por ejemplo).
 - Transporte por semitonos sueltos para una partitura sin armadura conocida: hoy se supone la que trae, o Do mayor.
+
+## Fase 136 — Partituras: se dibujan mientras se escriben (2026-12-05) · CONSTRUIDA EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+**Goal (literal de Jesús, 2026-12-05):** «¿Se podría hacer interactivo? es decir, que fuera parseando a la vez que edito?»
+
+- [x] **C1000** — Al escribir en «Editar la partitura», el dibujo se rehace a los 350 ms de dejar de teclear, con la misma cabecera con que se guardará. *Evidencia: Chrome contra local, ficha 1076: el dibujo cambia al cambiar el texto y vuelve al poner el original; captura vista.*
+- [x] **C1001** — Un texto a medias que no se entiende no borra el dibujo: se queda el último bueno y debajo del texto se dice la línea y la columna del fallo, contadas como las ve quien escribe. *Evidencia: Chrome («En la línea 2, columna 8: …») y bun:test (`falloDe`, `texDe`).*
+- Solo JS: sin cambios de Python ni de plantillas, sin migración. `bun test` entero en verde; pytest no se ha repetido.
+- El mensaje del fallo es el de alphaTab, en inglés. Cambiar el campo «Negra =» o el instrumento del formulario no redibuja: eso se ve al guardar.

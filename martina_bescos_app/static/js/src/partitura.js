@@ -206,6 +206,31 @@ export function aCuerpo(exportado, { pentagramas = false } = {}) {
   return salida.join("\n");
 }
 
+// El alphaTex entero de lo que hay escrito en el editor: con la cabecera del
+// servidor delante, salvo que el texto traiga la suya (las mismas marcas que
+// mira `partituras.trae_cabecera`).
+const MARCAS_DE_CABECERA = ["\\tempo", "\\tuning", "\\instrument", "\\title"];
+export function texDe(cabecera, texto) {
+  const t = (texto || "").trim();
+  if (!cabecera || MARCAS_DE_CABECERA.some((m) => t.includes(m))) return t;
+  return cabecera + "\n.\n" + t;
+}
+
+// Dónde está el fallo de un alphaTex que no se entiende, contado en las líneas
+// que ve quien escribe (la cabecera del servidor ocupa las primeras). alphaTab
+// lo guarda en el error de dentro; solo cuentan los de gravedad 2.
+export function falloDe(error, lineasDeCabecera = 0) {
+  const dentro = (error && (error.inner || error.innerError || error.cause)) || error || {};
+  const lista = (d) => (!d ? [] : Array.isArray(d) ? d : d.items || Array.from(d));
+  const fallos = ["lexerDiagnostics", "parserDiagnostics", "semanticDiagnostics"]
+    .flatMap((k) => lista(dentro[k]))
+    .filter((d) => d && d.severity === 2 && d.start);
+  if (!fallos.length) return (error && error.message) || String(error);
+  const f = fallos[0];
+  const linea = Math.max(1, f.start.line - lineasDeCabecera);
+  return `línea ${linea}, columna ${f.start.col}: ${f.message}`;
+}
+
 // La armadura con la que está escrita: { quintas, menor }.
 export function armaduraDe(score) {
   const c = score.tracks[0] && score.tracks[0].staves[0] && score.tracks[0].staves[0].bars[0];
@@ -325,6 +350,39 @@ function montarPartitura(el) {
     });
   }
 
+  // Fase 136: la partitura se va dibujando mientras se escribe. El texto se
+  // lee antes de pintarlo: si a medias no se entiende, se dice debajo y se
+  // queda a la vista el último dibujo bueno.
+  if (editor) {
+    const nota = document.createElement("div");
+    nota.className = "fa-aviso-suave";
+    nota.setAttribute("aria-live", "polite");
+    nota.dataset.ptEdicion = "";
+    editor.insertAdjacentElement("afterend", nota);
+    let espera = null;
+    const pintar = () => {
+      const tex = texDe(datos.cabecera, editor.value);
+      if (!editor.value.trim()) { nota.textContent = ""; return; }
+      try {
+        const lector = new at.importer.AlphaTexImporter();
+        lector.initFromString(tex, api.settings);
+        lector.readScore();
+      } catch (e) {
+        nota.textContent = "Así todavía no se puede dibujar. En la " + falloDe(e, tex === editor.value.trim() ? 0 : 2);
+        return;
+      }
+      nota.textContent = "";
+      el.classList.remove("fa-pt-rota");
+      if (estado) estado.textContent = "";
+      api.stop();
+      api.tex(tex);
+    };
+    editor.addEventListener("input", () => {
+      clearTimeout(espera);
+      espera = setTimeout(pintar, 350);
+    });
+  }
+
   api.tex(datos.tex);
 }
 
@@ -333,5 +391,5 @@ export function montar(raiz) {
 }
 
 if (typeof window !== "undefined") {
-  window.Partitura = { montar, ajustesDe, velocidad, transportarTex, transportarModelo, recolocar, aCuerpo };
+  window.Partitura = { montar, ajustesDe, velocidad, transportarTex, transportarModelo, recolocar, aCuerpo, texDe };
 }

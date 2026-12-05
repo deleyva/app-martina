@@ -176,3 +176,27 @@ test("y piano, con sus dos pentagramas", () => {
   expect(aCuerpo(una, { pentagramas: true }).startsWith("\\staff{score}\n")).toBe(true);
   expect(aCuerpo(una).startsWith("\\ks g")).toBe(true);
 });
+
+// --- Edición en vivo (fase 136) ----------------------------------------------
+import { texDe } from "./partitura.js";
+
+test("lo escrito en el editor se pinta con la cabecera del servidor, salvo que traiga la suya", () => {
+  const cab = "\\tempo 96 \\instrument 24 \\tuning A4 E4 C4 G4 \\displaytranspose 0";
+  expect(texDe(cab, "  \\ks G 3.2.4 |  ")).toBe(cab + "\n.\n\\ks G 3.2.4 |");
+  expect(texDe(cab, "\\tempo 60 . 0.1.1")).toBe("\\tempo 60 . 0.1.1");
+  expect(texDe(cab, "\\title \"x\" . 0.1.1")).toBe("\\title \"x\" . 0.1.1");
+  expect(texDe("", "0.1.1")).toBe("0.1.1");
+});
+
+import { falloDe } from "./partitura.js";
+
+test("el fallo se dice en la línea que ve quien escribe", () => {
+  const aviso = { code: 400, message: "The dots can be removed.", severity: 0, start: { line: 2, col: 1 } };
+  const fallo = { code: 202, message: "Unexpected 'LParen' token.", severity: 2, start: { line: 3, col: 14 } };
+  const error = { message: "Error parsing alphaTex", inner: { lexerDiagnostics: [], parserDiagnostics: [aviso, fallo], semanticDiagnostics: [] } };
+  expect(falloDe(error, 2)).toBe("línea 1, columna 14: Unexpected 'LParen' token.");
+  expect(falloDe(error, 0)).toBe("línea 3, columna 14: Unexpected 'LParen' token.");
+  // Sin diagnósticos, el mensaje tal cual.
+  expect(falloDe(new Error("otra cosa"), 2)).toBe("otra cosa");
+  expect(falloDe({ message: "x", inner: { parserDiagnostics: [aviso] } })).toBe("x");
+});
