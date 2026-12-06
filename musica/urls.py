@@ -80,6 +80,8 @@ urlpatterns = [
     ),
     path("canciones/<int:page_id>/patrones/", enlaces.enlazar_patron, name="enlazar_patron"),
     path("enlaces/<int:pk>/quitar/", enlaces.quitar_enlace, name="quitar_enlace"),
+    # El patrón suelto, para la capa «🎸 Patrones» del visor de letra (fase 137).
+    path("enlaces/<int:pk>/visor/", enlaces.patron_en_el_visor, name="patron_en_el_visor"),
     # Pistas de práctica del visor ChordPro (fase 82). El audio solo sale por
     # aquí: nginx cierra /media/pistas_practica/.
     path("pistas/recurso/<int:page_id>/subir/", pistas.pista_subir, name="pista_subir"),

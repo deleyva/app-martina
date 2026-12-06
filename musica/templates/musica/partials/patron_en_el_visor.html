@@ -1,0 +1,6 @@
+{% comment %}
+Un patrón de la canción dentro de la capa «🎸 Patrones» del visor de letra
+(fase 137): el mismo parcial de los libros, en tamaño de clase y en el tono en
+que se está viendo la letra. Lo sirve `musica.enlaces.patron_en_el_visor`.
+{% endcomment %}
+{% include "musica/partials/ficha.html" with ficha=ficha solo=enlace.ejercicio.bloque_id modo="clase" puede_editar=False transporte=transporte %}

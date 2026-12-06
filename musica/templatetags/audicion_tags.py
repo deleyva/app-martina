@@ -192,21 +192,9 @@ def patrones_de_la_cancion(context, page):
     sin publicar, ni el de una ficha que quien mira no puede ver (la de un
     libro privado o protegido): la canción no es una puerta de atrás al libro.
     """
-    from cms.visibilidad import check_page_visibility
+    from musica.enlaces import patrones_visibles
 
-    request = context.get("request")
-    resultado = []
-    visibles = {}
-    for enlace in page.patrones_enlazados.select_related("ejercicio__ficha"):
-        ficha = enlace.ejercicio.ficha
-        transporte = enlace.transporte()
-        if transporte is None or not ficha.live:
-            continue
-        if ficha.pk not in visibles:
-            visibles[ficha.pk] = request is not None and check_page_visibility(ficha, request) is None
-        if visibles[ficha.pk]:
-            resultado.append({"enlace": enlace, "ficha": ficha, "transporte": transporte})
-    return resultado
+    return patrones_visibles(page, context.get("request"))
 
 
 @register.simple_tag

@@ -177,6 +177,30 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
     /* La vista previa del editor: una columna y tamaño fijo, sin ajustar. */
     .crs-previa .crs-filas { height: auto; column-count: 1; font-size: 22px; }
     @media print { .cpv-resumen { display: none !important; } }
+    /* 🎸 Patrones (fase 137): los patrones enlazados a la canción, a pantalla
+       completa encima de todo, como el lienzo de las plantillas de la clase
+       (z-index 20000). Va colgada de <body>: tapa también los botones
+       flotantes de la clase y de la sesión de estudio. */
+    .cpv-patrones { position: fixed; inset: 0; z-index: 30000; background: #111; color: #fff;
+                    display: flex; flex-direction: column; font: 16px system-ui, sans-serif; }
+    .cpv-patrones-barra { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #1b1b1f;
+                          border-bottom: 1px solid rgba(255,255,255,.1); flex-shrink: 0; }
+    .cpv-patrones-pestanas { display: flex; gap: 8px; flex: 1; min-width: 0; overflow-x: auto; }
+    .cpv-patrones-pestanas button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border-radius: 999px;
+                                    border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff;
+                                    font: inherit; cursor: pointer; white-space: nowrap; }
+    .cpv-patrones-pestanas button[aria-selected="true"] { background: #1d4ed8; border-color: #1d4ed8; font-weight: 600; }
+    .cpv-patrones-cerrar { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; border: 0;
+                           background: rgba(255,255,255,.1); color: #fff; font-size: 18px; cursor: pointer; }
+    .cpv-patrones-cerrar:hover { background: rgba(255,255,255,.2); }
+    .cpv-patrones button:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+    /* El cuerpo, en blanco como la letra y como el lienzo de las plantillas: los
+       diagramas de acordes heredan aquí el negro de `.cpd-tira` y sobre
+       oscuro no se veían. */
+    .cpv-patrones-cuerpo { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; padding: 1.5rem;
+                           background: #fff; color: #111; }
+    .cpv-patrones-aviso { opacity: .7; padding: 24px; }
+    @media print { .cpv-patrones { display: none !important; } }
 </style>
 
 {% with page=letra.page %}
@@ -256,6 +280,13 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
     <span class="cpv-sep"></span>
     <button type="button" data-accion="resumen" aria-pressed="false" title="La forma de la canción en una pantalla: secciones con sus acordes, o en grados">📋 Resumen</button>
     <span class="cpv-sep"></span>
+    {% patrones_del_visor page as patrones %}
+    {% if patrones %}
+    <button type="button" data-accion="patrones" aria-haspopup="dialog" aria-expanded="false"
+            data-patrones="{{ patrones }}"
+            title="Los patrones de los libros enlazados a esta canción, a pantalla completa y en el tono que se ve">🎸 Patrones</button>
+    <span class="cpv-sep"></span>
+    {% endif %}
     <button type="button" data-accion="imprimir" title="Imprimir la letra en este tono y tamaño">🖨 Imprimir</button>
     <span class="cpv-sep"></span>
     {% pistas_de_practica page request.user as practica %}
@@ -602,6 +633,123 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         });
     }
 
+    // ── 🎸 Patrones (fase 137): los de los libros, encima de la letra ──
+    // Una capa a pantalla completa con una pestaña por patrón enlazado a la
+    // canción. Cada patrón se pide al abrir su pestaña, en el tono que se está
+    // viendo, y lo pinta el parcial de las fichas con sus propios scripts. Se
+    // pinta uno cada vez: una partitura en una caja escondida no tiene ancho.
+    var botonPatrones = barra.querySelector('[data-accion="patrones"]');
+    var listaPatrones = [];
+    if (botonPatrones) {
+        try { listaPatrones = JSON.parse(botonPatrones.getAttribute('data-patrones')) || []; } catch (e) { listaPatrones = []; }
+        botonPatrones.textContent = '🎸 Patrones (' + listaPatrones.length + ')';
+    }
+    var capaPatrones = null;
+    var turnoPatron = 0;
+
+    function patronesAbiertos() { return !!capaPatrones; }
+
+    // Antes de quitar un patrón de la pantalla, se para lo que esté sonando:
+    // el «■ Parar» de cada reproductor solo está a la vista mientras suena.
+    function callarPatrones() {
+        if (!capaPatrones) return;
+        capaPatrones.querySelectorAll('[data-pr-parar], [data-pp-parar], [data-pt-parar]').forEach(function (b) {
+            if (!b.hidden) b.click();
+        });
+    }
+
+    // Un <script> que entra por innerHTML no se ejecuta: se cambia por uno nuevo.
+    function ejecutarScriptsDe(caja) {
+        caja.querySelectorAll('script').forEach(function (viejo) {
+            var nuevo = document.createElement('script');
+            for (var i = 0; i < viejo.attributes.length; i++) nuevo.setAttribute(viejo.attributes[i].name, viejo.attributes[i].value);
+            nuevo.textContent = viejo.textContent;
+            viejo.parentNode.replaceChild(nuevo, viejo);
+        });
+    }
+
+    function ponerPatron(indice) {
+        var cuerpo = capaPatrones.querySelector('.cpv-patrones-cuerpo');
+        callarPatrones();
+        capaPatrones.querySelectorAll('[role="tab"]').forEach(function (p, i) {
+            p.setAttribute('aria-selected', i === indice ? 'true' : 'false');
+            p.tabIndex = i === indice ? 0 : -1;
+        });
+        cuerpo.innerHTML = '<p class="cpv-patrones-aviso">Cargando…</p>';
+        var turno = ++turnoPatron;
+        var capa = capaPatrones;
+        var url = listaPatrones[indice].url + (semitonos ? '?tono=' + semitonos : '');
+        fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+            .then(function (html) {
+                if (capaPatrones !== capa || turno !== turnoPatron) return;
+                cuerpo.innerHTML = html;
+                ejecutarScriptsDe(cuerpo);
+            })
+            .catch(function () {
+                if (capaPatrones !== capa || turno !== turnoPatron) return;
+                cuerpo.innerHTML = '<p class="cpv-patrones-aviso">No he podido traer este patrón.</p>';
+            });
+    }
+
+    function cerrarPatrones() {
+        if (!capaPatrones) return;
+        callarPatrones();
+        // Se quita entera: lo que quedara detrás podría volver a sonar.
+        capaPatrones.remove();
+        capaPatrones = null;
+        turnoPatron++;
+        if (botonPatrones) {
+            botonPatrones.setAttribute('aria-expanded', 'false');
+            if (botonPatrones.isConnected) botonPatrones.focus();
+        }
+    }
+
+    function abrirPatrones() {
+        if (capaPatrones || !listaPatrones.length) return;
+        pararDesplazamiento();
+        cerrarPop();
+        var capa = document.createElement('div');
+        capa.className = 'cpv-patrones';
+        capa.setAttribute('role', 'dialog');
+        capa.setAttribute('aria-modal', 'true');
+        capa.setAttribute('aria-label', 'Patrones de la canción');
+        var cabeza = document.createElement('div');
+        cabeza.className = 'cpv-patrones-barra';
+        var pestanas = document.createElement('div');
+        pestanas.className = 'cpv-patrones-pestanas';
+        pestanas.setAttribute('role', 'tablist');
+        listaPatrones.forEach(function (p, i) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.setAttribute('role', 'tab');
+            b.textContent = p.rotulo;
+            b.addEventListener('click', function () { ponerPatron(i); });
+            pestanas.appendChild(b);
+        });
+        var cerrar = document.createElement('button');
+        cerrar.type = 'button';
+        cerrar.className = 'cpv-patrones-cerrar';
+        cerrar.setAttribute('aria-label', 'Cerrar los patrones');
+        cerrar.title = 'Cerrar (Esc)';
+        cerrar.textContent = '✕';
+        cerrar.addEventListener('click', cerrarPatrones);
+        var cuerpo = document.createElement('div');
+        cuerpo.className = 'cpv-patrones-cuerpo';
+        cabeza.appendChild(pestanas);
+        cabeza.appendChild(cerrar);
+        capa.appendChild(cabeza);
+        capa.appendChild(cuerpo);
+        // La clase cambia de elemento con un toque en los lados de la pantalla
+        // y lo escucha en `document`: los toques de la capa no llegan allí.
+        capa.addEventListener('click', function (e) { e.stopPropagation(); });
+        document.body.appendChild(capa);
+        capaPatrones = capa;
+        botonPatrones.setAttribute('aria-expanded', 'true');
+        ponerPatron(0);
+        cerrar.focus();
+    }
+
     // Dice si lo que se ve ya es el tono del grupo. Guardar «original» quita
     // el tono de clase.
     function pintarGuardarTono() {
@@ -809,6 +957,16 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
     // `window` y en captura, después de este: ahí `stopPropagation` no basta
     // y Escape sacaba a la biblioteca (2026-11-30).
     window.addEventListener('keydown', function (e) {
+        // 🎸 Con los patrones delante (fase 137), el teclado es suyo: Escape
+        // los cierra y ninguna otra tecla llega a la letra ni a la clase que
+        // hay detrás (flechas, T, S, espacio…). Escribir en sus campos sigue
+        // funcionando: solo se corta el aviso a los que escuchan más abajo.
+        if (patronesAbiertos()) {
+            if (!visor.isConnected) { cerrarPatrones(); return; }
+            e.stopImmediatePropagation();
+            if (e.key === 'Escape') { e.preventDefault(); cerrarPatrones(); }
+            return;
+        }
         if (e.key !== 'Escape') return;
         // Con un editor abierto (la letra o el resumen), Esc es suyo: pregunta
         // si hay cambios. Se para aquí porque la pantalla completa
@@ -841,6 +999,7 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         else if (accion === 'practica') alternarPractica();
         else if (accion === 'video') alternarVideo();
         else if (accion === 'resumen') alternarResumen();
+        else if (accion === 'patrones') abrirPatrones();
     });
 
     function arrancar() {

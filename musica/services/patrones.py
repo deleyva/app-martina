@@ -349,6 +349,20 @@ def tonalidad_de_armadura(quintas, modo):
         return ""
 
 
+def quintas_transportadas(quintas, semitonos):
+    """La armadura de una canción subida o bajada unos semitonos (fase 137).
+
+    Un semitono son siete quintas; el resultado va de -6 a 5, que es lo que
+    entiende `tonalidad_de_armadura`. Sin armadura no hay nada que mover.
+    """
+    if quintas is None:
+        return None
+    try:
+        return (int(quintas) + 7 * int(semitonos or 0) + 6) % 12 - 6
+    except (TypeError, ValueError):
+        return quintas
+
+
 def en_la_cancion(valor, quintas, tempo):
     """El patrón de una ficha como se toca en una canción (fase 132).
 

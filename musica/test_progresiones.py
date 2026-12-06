@@ -521,3 +521,79 @@ class EnlacesTest(TestCase):
         unidad.save_revision().publish()
         html = self._get(ficha, self.alumna)
         self.assertIn(f'<a class="fa-estilo" href="{unidad.url}">reggae</a>', html)
+
+    # --- Fase 137: los patrones de la canción en el visor de letra ---
+
+    def _patrones_del_visor(self, cancion, user):
+        from django.test import RequestFactory
+
+        from musica.templatetags.letras_tags import patrones_del_visor
+
+        request = RequestFactory().get("/")
+        request.user = user
+        salida = patrones_del_visor({"request": request}, cancion)
+        return json.loads(salida) if salida else []
+
+    def test_el_visor_ofrece_los_patrones_enlazados_y_nada_si_no_hay(self):
+        ficha = self._ficha(("patron_piano", PIANO), ("patron_rasgueo", RASGUEO))
+        cancion = self._cancion(key_fifths=3, key_mode="major", tempo_bpm=104)
+        self.assertEqual(self._patrones_del_visor(cancion, self.alumna), [])
+        self.client.force_login(self.profe)
+        self._enlazar(ficha, ficha.content[0].id, cancion, seccion="Estribillo")
+        self._enlazar(ficha, ficha.content[1].id, cancion)
+        lista = self._patrones_del_visor(cancion, self.alumna)
+        self.assertEqual(
+            [p["rotulo"] for p in lista],
+            ["Estribillo · 🎹 Patrón de piano", "🎸 Rasgueo de ukelele · Cuatro negras hacia abajo"],
+        )
+        enlaces = list(PatronDeCancion.objects.order_by("orden", "pk"))
+        self.assertEqual(
+            [p["url"] for p in lista],
+            [reverse("musica:patron_en_el_visor", args=[e.pk]) for e in enlaces],
+        )
+
+    def test_el_patron_del_visor_sale_en_tamano_de_clase_y_en_el_tono_que_se_ve(self):
+        ficha = self._ficha(("patron_rasgueo", RASGUEO))
+        cancion = self._cancion(key_fifths=3, key_mode="major", tempo_bpm=104)
+        self.client.force_login(self.profe)
+        self._enlazar(ficha, ficha.content[0].id, cancion)
+        url = reverse("musica:patron_en_el_visor", args=[PatronDeCancion.objects.get().pk])
+        self.client.force_login(self.alumna)
+        # Sin `tono`, la tonalidad de la canción (tres sostenidos: La).
+        html = self.client.get(url).content.decode()
+        self.assertIn("fa-clase", html)
+        self.assertNotIn("Editar el rasgueo", html)
+        (rasgueo,) = _datos_de(html, "data-patron-rasgueo")
+        self.assertEqual((rasgueo["tonalidad"], rasgueo["tempo"]), ("A", 104))
+        # Dos semitonos arriba, Si; tres abajo, Fa sostenido. Lo que no es un número, como si nada.
+        for tono, tonalidad in (("2", "B"), ("-3", "F#"), ("x", "A"), ("", "A")):
+            (rasgueo,) = _datos_de(self.client.get(url, {"tono": tono}).content.decode(), "data-patron-rasgueo")
+            self.assertEqual(rasgueo["tonalidad"], tonalidad, tono)
+        self.assertEqual(self.client.post(url).status_code, 405)
+
+    def test_las_quintas_transportadas(self):
+        self.assertEqual(patrones.quintas_transportadas(3, 0), 3)
+        self.assertEqual(patrones.quintas_transportadas(0, 2), 2)
+        self.assertEqual(patrones.quintas_transportadas(0, 1), -5)
+        self.assertEqual(patrones.quintas_transportadas(0, -1), 5)
+        # Si mayor (cinco sostenidos) un semitono arriba es Do; seis sostenidos se leen como seis bemoles.
+        self.assertEqual(patrones.quintas_transportadas(5, 1), 0)
+        self.assertEqual(patrones.quintas_transportadas(6, 0), -6)
+        self.assertIsNone(patrones.quintas_transportadas(None, 3))
+
+    def test_el_patron_de_un_libro_privado_no_sale_en_el_visor(self):
+        ficha = self._ficha(("patron_rasgueo", RASGUEO))
+        cancion = self._cancion(key_fifths=0, key_mode="major")
+        self.client.force_login(self.profe)
+        self._enlazar(ficha, ficha.content[0].id, cancion)
+        url = reverse("musica:patron_en_el_visor", args=[PatronDeCancion.objects.get().pk])
+        self.libro.is_private = True
+        self.libro.owner = self.profe
+        self.libro.save()
+        self.assertEqual(self._patrones_del_visor(cancion, self.alumna), [])
+        self.client.force_login(self.alumna)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(len(self._patrones_del_visor(cancion, self.profe)), 1)
+        self.client.force_login(self.profe)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(reverse("musica:patron_en_el_visor", args=[10**6])).status_code, 404)

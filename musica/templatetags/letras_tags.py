@@ -32,6 +32,28 @@ def videoclip(page):
     return videoclip_de(page)
 
 
+@register.simple_tag(takes_context=True)
+def patrones_del_visor(context, page):
+    """`{% patrones_del_visor page as patrones %}`: el «🎸 Patrones» del visor (fase 137).
+
+    JSON con una entrada por patrón enlazado que quien mira puede ver: el
+    rótulo de su pestaña y de dónde se trae. Vacío si no hay ninguno.
+    """
+    import json
+
+    from django.urls import reverse
+
+    from musica.enlaces import patrones_visibles, rotulo_de
+
+    if not page:
+        return ""
+    lista = [
+        {"rotulo": rotulo_de(p["enlace"]), "url": reverse("musica:patron_en_el_visor", args=[p["enlace"].pk])}
+        for p in patrones_visibles(page, context.get("request"))
+    ]
+    return json.dumps(lista, ensure_ascii=False) if lista else ""
+
+
 @register.filter
 def editable_por(page, user):
     """`{% if page|editable_por:request.user %}`: el permiso de Wagtail."""

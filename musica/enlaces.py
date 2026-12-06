@@ -14,12 +14,69 @@ publicar. Es una relación, como añadir un medio a una sesión.
 
 from django.db.models import Max
 from django.http import HttpResponseBadRequest, HttpResponseForbidden, HttpResponseNotFound
-from django.shortcuts import get_object_or_404, redirect
-from django.views.decorators.http import require_POST
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET, require_POST
 
 from musica.audicion import _ficha_editable, _puede_editar, _responder
 from musica.models import DictadoPage, EjercicioDeFicha, PatronDeCancion, RecursoPage
 from musica.services import audicion, patrones
+
+
+def patrones_visibles(cancion, request, semitonos=0):
+    """Los patrones enlazados a una canción que quien mira puede ver.
+
+    No sale un enlace cuyo ejercicio se borró de la ficha, ni el de una ficha
+    sin publicar, ni el de una ficha que quien mira no puede ver (la de un
+    libro privado o protegido): la canción no es una puerta de atrás al libro.
+    Lo usan «Para tocarla» y el «🎸 Patrones» del visor de letra (fase 137).
+    """
+    from cms.visibilidad import check_page_visibility
+
+    resultado = []
+    visibles = {}
+    for enlace in cancion.patrones_enlazados.select_related("ejercicio__ficha"):
+        ficha = enlace.ejercicio.ficha
+        transporte = enlace.transporte(semitonos)
+        if transporte is None or not ficha.live:
+            continue
+        if ficha.pk not in visibles:
+            visibles[ficha.pk] = request is not None and check_page_visibility(ficha, request) is None
+        if visibles[ficha.pk]:
+            resultado.append({"enlace": enlace, "ficha": ficha, "transporte": transporte})
+    return resultado
+
+
+def rotulo_de(enlace):
+    """«Estribillo · 🎹 I – IV»: lo que dice la pestaña del patrón en el visor."""
+    icono, _, tipo = enlace.ejercicio.describir()
+    if enlace.seccion:
+        # Con la sección delante, del tipo basta lo primero: «Rasgueo de ukelele».
+        return f"{enlace.seccion} · {icono} {tipo.split(' · ')[0]}"
+    return f"{icono} {tipo}"
+
+
+@require_GET
+def patron_en_el_visor(request, pk):
+    """Un patrón de la canción, para la capa del visor de letra (fase 137).
+
+    Es el parcial de los libros en tamaño de clase, en el tono que se está
+    viendo en la letra (`?tono=`, en semitonos). Quien no puede ver la canción
+    o la ficha recibe un 404, igual que si el enlace no existiera.
+    """
+    from cms.visibilidad import check_page_visibility
+
+    enlace = get_object_or_404(PatronDeCancion.objects.select_related("cancion", "ejercicio__ficha"), pk=pk)
+    cancion = enlace.cancion
+    if not cancion.live or check_page_visibility(cancion, request) is not None:
+        return HttpResponseNotFound("No hay tal patrón.")
+    try:
+        semitonos = max(-11, min(11, int(request.GET.get("tono") or 0)))
+    except ValueError:
+        semitonos = 0
+    for p in patrones_visibles(cancion, request, semitonos):
+        if p["enlace"].pk == enlace.pk:
+            return render(request, "musica/partials/patron_en_el_visor.html", p)
+    return HttpResponseNotFound("No hay tal patrón.")
 
 
 def _crear(cancion, ejercicio, post):

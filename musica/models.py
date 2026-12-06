@@ -2889,11 +2889,13 @@ class PatronDeCancion(models.Model):
     def __str__(self):
         return f"{self.cancion.title} ← {self.ejercicio}"
 
-    def transporte(self):
+    def transporte(self, semitonos=0):
         """El valor del patrón como se toca en la canción, o `None` si ya no está.
 
         La armadura y el tempo son los de la canción; el modo, el del patrón
-        (`musica.services.patrones.en_la_cancion`).
+        (`musica.services.patrones.en_la_cancion`). Con `semitonos` (fase 137),
+        en el tono en que se está viendo la letra: el del grupo, o el que se
+        haya puesto en el visor.
         """
         from musica.services import patrones
 
@@ -2904,7 +2906,8 @@ class PatronDeCancion(models.Model):
             # Una partitura es música concreta: en la canción sale tal cual (fase 134).
             return dict(bloque.value)
         cancion = self.cancion
-        return patrones.en_la_cancion(dict(bloque.value), cancion.key_fifths, cancion.tempo_bpm)
+        quintas = patrones.quintas_transportadas(cancion.key_fifths, semitonos)
+        return patrones.en_la_cancion(dict(bloque.value), quintas, cancion.tempo_bpm)
 
 
 def _ruta_de_pista(instancia, nombre_original):
