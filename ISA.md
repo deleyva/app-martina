@@ -7951,7 +7951,7 @@ Lo de siempre
 - 2026-12-04 · En la ficha local 1075 hay un patrón de piano añadido por Jesús a las 14:35 mientras probaba; no se toca.
 - 2026-12-04 · **Primer riff real: el bajo de Stand by Me en Sol mayor** (pedido por Jesús a partir de una tablatura de guitarra en Do), en local: fichas «6 · I – vi – IV – V» de ukelele (1076) y de piano (1077), enlazadas al artículo 905 como canción de meta. En el ukelele cabe entero entre el do de la tercera cuerda y el sol de la cuarta al aire, sin pasar del traste 2. **Lo que enseñó:** alphaTab escribía el ukelele una octava alta (lo trata como guitarra); corregido con `\displaytranspose 0` en la cabecera y visto en Chrome: el sol al aire cae en la segunda línea.
 
-## Fase 135 — Partituras: transportar desde la página, con la digitación del ukelele recalculada (2026-12-04) · CONSTRUIDA EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 135 — Partituras: transportar desde la página, con la digitación del ukelele recalculada (2026-12-04) · DESPLEGADA EL 2026-12-06 (`9a68cb2`)
 
 **Goal (literal de Jesús, 2026-12-04):** «¿Eso se podría transportar desde la interfaz?» y, tras la propuesta, «adelante».
 
@@ -7983,7 +7983,7 @@ Lo de siempre
 - Elegir entre varias digitaciones posibles o fijar una posición (todo en el traste 5, por ejemplo).
 - Transporte por semitonos sueltos para una partitura sin armadura conocida: hoy se supone la que trae, o Do mayor.
 
-## Fase 136 — Partituras: se dibujan mientras se escriben (2026-12-05) · CONSTRUIDA EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 136 — Partituras: se dibujan mientras se escriben (2026-12-05) · DESPLEGADA EL 2026-12-06 (`9a68cb2`)
 
 **Goal (literal de Jesús, 2026-12-05):** «¿Se podría hacer interactivo? es decir, que fuera parseando a la vez que edito?»
 
@@ -7991,3 +7991,4 @@ Lo de siempre
 - [x] **C1001** — Un texto a medias que no se entiende no borra el dibujo: se queda el último bueno y debajo del texto se dice la línea y la columna del fallo, contadas como las ve quien escribe. *Evidencia: Chrome («En la línea 2, columna 8: …») y bun:test (`falloDe`, `texDe`).*
 - Solo JS: sin cambios de Python ni de plantillas, sin migración. `bun test` entero en verde; pytest no se ha repetido.
 - El mensaje del fallo es el de alphaTab, en inglés. Cambiar el campo «Negra =» o el instrumento del formulario no redibuja: eso se ve al guardar.
+- 2026-12-06 · **Desplegadas las fases 134, 135 y 136** con el «Despliega» de Jesús: `9a68cb2` en producción, migración `musica.0020_fase_134` aplicada (solo cambia la definición del campo de bloques; no toca datos). Antes: `pytest musica my_library clases` 885 en verde, `bun test` en verde, `makemigrations --check` limpio. En Chrome con la sesión de Jesús, ficha «I – V – IV – I en menor» del libro de piano: carga, sus patrones se pintan, aparece «＋ Partitura» y el JS servido es el nuevo (`window.Partitura.texDe`). **Sin comprobar en producción:** una partitura dibujada, transportada o editada, porque allí todavía no hay ninguna; crearla es contenido y espera a Jesús. `[DEFERRED-VERIFY]`
