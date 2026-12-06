@@ -342,6 +342,9 @@ a.fa-estilo { text-decoration: underline; }
 .fa-pt-rota .fa-pt-lienzo { display: none; }
 .fa-aviso-suave:not(:empty) { margin-top: .4rem; padding: .35rem .6rem; border-left: 3px solid #b45309; font-size: .9rem; }
 .fa-pt-guardar { margin-top: .4rem; }
+/* La caja es blanca con los dos temas: sus campos también, o con el tema oscuro
+   quedan en negro sobre gris oscuro. */
+.fa-patron.fa-partitura :is(.input, .select, textarea) { background: #fff; color: #000; border-color: #9ca3af; }
 </style>
 <script>
 (function () {

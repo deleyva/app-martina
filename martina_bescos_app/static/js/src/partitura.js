@@ -270,11 +270,11 @@ function montarPartitura(el) {
     if (estado) estado.textContent = "No se ha podido cargar el visor de partituras.";
     return;
   }
-  const oscuro = document.documentElement.getAttribute("data-theme") === "dark";
+  // La caja de la partitura es blanca con los dos temas (`.fa-partitura`):
+  // la tinta va siempre en oscuro, o con el tema oscuro no se lee.
   const api = new at.AlphaTabApi(lienzo, ajustesDe(datos, at, {
     fuentes: el.dataset.fuentes,
     banco: el.dataset.banco,
-    oscuro,
     grande: !!el.closest(".fa-clase"),
   }));
   apis.add(api);
