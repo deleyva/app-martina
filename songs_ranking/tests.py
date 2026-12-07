@@ -682,3 +682,55 @@ def test_la_lista_refrescada_trae_lo_que_acaba_de_llegar(client, profe):
     html = " ".join(lista(client, survey).content.decode().split())
     assert "Recién Llegada" in html
     assert "1 canción · 1 persona ha propuesto" in html
+
+
+# --- Votación: una tarjeta por canción ----------------------------------------
+
+
+def tarjetas(html):
+    import re
+
+    return [int(n) for n in re.findall(r'class="card [^"]*" data-song-id="(\d+)"', html)]
+
+
+def test_una_cancion_propuesta_por_dos_sale_una_sola_vez(client, profe, alumna, otro):
+    survey = encuesta(profe, "voting")
+    repetida, suelta = cancion(1), cancion(2)
+    tercero = UserFactory()
+    SongProposal.objects.create(survey=survey, song=repetida, participant=otro)
+    SongProposal.objects.create(survey=survey, song=repetida, participant=tercero)
+    SongProposal.objects.create(survey=survey, song=suelta, participant=otro)
+    client.force_login(alumna)
+
+    html = client.get(reverse("songs_ranking:voting_phase", args=[survey.pk])).content.decode()
+
+    assert sorted(tarjetas(html)) == [repetida.pk, suelta.pk]
+
+
+def test_no_sale_la_cancion_propia_aunque_la_proponga_tambien_otro(client, profe, alumna, otro):
+    survey = encuesta(profe, "voting")
+    compartida, ajena = cancion(1), cancion(2)
+    SongProposal.objects.create(survey=survey, song=compartida, participant=alumna)
+    SongProposal.objects.create(survey=survey, song=compartida, participant=otro)
+    SongProposal.objects.create(survey=survey, song=ajena, participant=otro)
+    client.force_login(alumna)
+
+    html = client.get(reverse("songs_ranking:voting_phase", args=[survey.pk])).content.decode()
+
+    assert tarjetas(html) == [ajena.pk]
+
+
+def test_la_votacion_ordena_por_votos_y_no_mezcla_otras_encuestas(client, profe, alumna, otro):
+    survey, otra_encuesta = encuesta(profe, "voting"), encuesta(profe, "voting", title="Otra")
+    primera, votada, de_otra = cancion(1), cancion(2), cancion(3)
+    tercero = UserFactory()
+    SongProposal.objects.create(survey=survey, song=primera, participant=otro)
+    SongProposal.objects.create(survey=survey, song=votada, participant=otro)
+    SongProposal.objects.create(survey=survey, song=votada, participant=tercero)
+    SongProposal.objects.create(survey=otra_encuesta, song=de_otra, participant=otro)
+    Vote.objects.create(survey=survey, song=votada, voter=tercero)
+    client.force_login(alumna)
+
+    html = client.get(reverse("songs_ranking:voting_phase", args=[survey.pk])).content.decode()
+
+    assert tarjetas(html) == [votada.pk, primera.pk]

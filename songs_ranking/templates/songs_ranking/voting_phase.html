@@ -30,14 +30,14 @@
   </div>
 
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-    {% for proposal in proposals %}
-      <div class="card bg-base-200 shadow-lg hover:shadow-xl transition-shadow" data-song-id="{{ proposal.song.id }}">
+    {% for song in songs %}
+      <div class="card bg-base-200 shadow-lg hover:shadow-xl transition-shadow" data-song-id="{{ song.id }}">
         <div class="card-body p-4">
           <div class="mt-2">
-            {% include "songs_ranking/partials/reproductor.html" with song=proposal.song %}
+            {% include "songs_ranking/partials/reproductor.html" %}
           </div>
           
-          {% include "songs_ranking/partials/vote_actions.html" with song=proposal.song vote_count=vote_counts|get_item:proposal.song.id|default:"0" %}
+          {% include "songs_ranking/partials/vote_actions.html" with vote_count=vote_counts|get_item:song.id|default:"0" %}
         </div>
       </div>
     {% empty %}

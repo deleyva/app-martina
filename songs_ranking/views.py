@@ -5,7 +5,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.contrib import messages
-from django.db.models import Count
+from django.db.models import Count, Min, Q
 from django.views.decorators.http import require_POST
 from django.utils.decorators import method_decorator
 import json
@@ -444,12 +444,20 @@ class VotingPhaseView(LoginRequiredMixin, VisibleSurveyMixin, DetailView):
             messages.error(self.request, "This survey is not in the voting phase yet.")
             return context
         
-        # Get all proposals for this survey, excluding those made by the current user
-        proposals = SongProposal.objects.filter(
-            survey=survey
+        # Una tarjeta por canción, no por propuesta: si dos personas proponen
+        # la misma, sale una sola vez. Las que ha propuesto quien mira no
+        # salen, aunque las haya propuesto también otra persona, porque no
+        # puede votarlas.
+        propias = SongProposal.objects.filter(
+            survey=survey, participant=self.request.user
+        ).values('song')
+        songs = Song.objects.filter(
+            proposals__survey=survey
         ).exclude(
-            participant=self.request.user
-        ).select_related('song')
+            pk__in=propias
+        ).annotate(
+            primera_propuesta=Min('proposals__created_at', filter=Q(proposals__survey=survey))
+        ).order_by('primera_propuesta', 'pk')
         
         # Count votes for each song in this survey
         vote_counts = {}
@@ -461,20 +469,8 @@ class VotingPhaseView(LoginRequiredMixin, VisibleSurveyMixin, DetailView):
         # pedía la previsualización de cada canción en cada carga (hasta 81
         # llamadas por visita) para un dato que esta pantalla no usa.
 
-        # Add vote count to each proposal for sorting
-        proposals_with_votes = []
-        for proposal in proposals:
-            vote_count = vote_counts.get(proposal.song.id, 0)
-            proposals_with_votes.append({
-                'proposal': proposal,
-                'vote_count': vote_count
-            })
-        
-        # Sort proposals by vote count in descending order
-        sorted_proposals = sorted(proposals_with_votes, key=lambda x: x['vote_count'], reverse=True)
-        
-        # Extract just the proposals for the template
-        context['proposals'] = [item['proposal'] for item in sorted_proposals]
+        # De más a menos votos; a igualdad, la que se propuso antes.
+        context['songs'] = sorted(songs, key=lambda s: vote_counts.get(s.id, 0), reverse=True)
         
         # Get all votes by the current user
         user_votes = Vote.objects.filter(
