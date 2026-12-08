@@ -32,6 +32,12 @@ desplazamiento automático.
                 <option value="ukelele">Ukelele</option>
                 <option value="piano">Piano</option>
             </select>
+            {% comment %}
+            Sin `letra` es la vista previa de una canción que se está creando
+            (fase 138): la letra se ve, pero estos tres van a la fila guardada.
+            El script de `recurso.html` ya mira si los botones existen.
+            {% endcomment %}
+            {% if letra %}
             <a href="{% url 'my_library:view_content_object' letra|content_type_id letra.pk %}?back={{ request.path|urlencode }}"
                id="cp-completa" class="btn btn-sm btn-ghost" title="Solo la letra, a pantalla completa">⛶ Pantalla completa</a>
             <button type="button" id="cp-imprimir" class="btn btn-sm btn-ghost"
@@ -39,6 +45,7 @@ desplazamiento automático.
                     title="Imprimir la letra en el tono elegido">🖨</button>
             {# Añadir la letra a una biblioteca o, para profesores, a un grupo #}
             {% library_button letra page %}
+            {% endif %}
             {% comment %}
             ✎ Editar, en la misma barra que Tono y Pantalla completa. El ✎
             flotante de abajo a la izquierda sigue existiendo (sirve también sin

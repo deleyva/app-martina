@@ -36,7 +36,7 @@
     </div>
     {% endif %}
     {% comment %} If I can access de cms, add de wagtail button {% endcomment %}
-    {% if request.user.is_superuser %}
+    {% if request.user.is_superuser and page.pk %}
     <div class="mt-8">
         <a href="{% url 'wagtailadmin_pages:edit' page.id %}" class="btn btn-primary">Editar página</a>
     </div>

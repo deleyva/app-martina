@@ -31,7 +31,7 @@
         arrastran en el editor de la página, no en el explorador. El campo
         ya lo dice al llegar, pero llegar es justo lo que costaba.
         {% endcomment %}
-        {% if capitulos|length > 1 %}
+        {% if capitulos|length > 1 and page.pk %}{# sin pk: vista previa de un libro sin guardar (fase 138) #}
         <a href="{% url 'wagtailadmin_pages:edit' page.pk %}"
            class="btn btn-sm btn-ghost"
            title="Arrastra los capítulos en el campo «Capitulos» para cambiar el orden de estudio">

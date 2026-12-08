@@ -32,6 +32,10 @@ def patrones_visibles(cancion, request, semitonos=0):
     """
     from cms.visibilidad import check_page_visibility
 
+    # Sin `pk` es la vista previa de una canción que se está creando: aún no
+    # puede tener enlaces, y la relación no se puede consultar (fase 138).
+    if cancion.pk is None:
+        return []
     resultado = []
     visibles = {}
     for enlace in cancion.patrones_enlazados.select_related("ejercicio__ficha"):

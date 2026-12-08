@@ -499,7 +499,7 @@
     con llave-almohadilla: ese solo comenta UNA linea, y en varias se imprime tal
     cual en la pagina. Pasó aquí mismo.
     {% endcomment %}
-    {% if page.enlaces_externos.exists %}
+    {% if page.pk and page.enlaces_externos.exists %}
     <div class="mb-12 flex flex-col gap-3">
         {% for enlace in page.enlaces_externos.all %}
         <a href="{{ enlace.url }}" target="blink" rel="noopener"

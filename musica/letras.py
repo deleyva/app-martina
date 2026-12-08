@@ -22,8 +22,11 @@ TAMANO_MAXIMO = 50_000
 
 
 def puede_editar(page, user):
+    # Una página sin `pk` es la vista previa de una que se está creando: no se
+    # edita desde la web, porque todo lo que se edita va a vistas por número.
     return bool(
-        getattr(user, "is_authenticated", False)
+        page.pk is not None
+        and getattr(user, "is_authenticated", False)
         and page.permissions_for_user(user).can_edit()
     )
 

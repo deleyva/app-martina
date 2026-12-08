@@ -152,7 +152,9 @@ def boton_objetivo(context, libro):
     from my_library.models import LibraryGoal
 
     user = getattr(context.get("request"), "user", None)
-    if user is None or not user.is_authenticated or libro is None:
+    # Sin `pk`, un libro que se está creando (vista previa): aún no puede ser
+    # el objetivo de nadie, y no se puede filtrar por él (fase 138).
+    if user is None or not user.is_authenticated or libro is None or libro.pk is None:
         return {"libro": None}
 
     if not capitulos_de(libro):

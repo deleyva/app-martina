@@ -506,8 +506,11 @@ class DictadoPage(Page):
     def get_context(self, request, *args, **kwargs):
         context = super().get_context(request, *args, **kwargs)
         user = getattr(request, "user", None)
+        # Sin `pk` es la vista previa de una ficha que se está creando: sus
+        # botones mandan a vistas que la buscan por número (fase 138).
         context["puede_editar"] = bool(
-            getattr(user, "is_authenticated", False)
+            self.pk is not None
+            and getattr(user, "is_authenticated", False)
             and self.permissions_for_user(user).can_edit()
         )
         from_session = request.GET.get("from_session")
@@ -2090,10 +2093,12 @@ class LibroPage(Page):
             ).specific()
         )
         # El botón «＋ Ficha de audición» (fase 111): el mismo permiso que
-        # añadir una subpágina en el administrador.
+        # añadir una subpágina en el administrador. Sin `pk` es la vista previa
+        # de un libro que se está creando, y no hay dónde colgarla (fase 138).
         user = getattr(request, "user", None)
         context["puede_anadir_ficha"] = bool(
-            getattr(user, "is_authenticated", False)
+            self.pk is not None
+            and getattr(user, "is_authenticated", False)
             and self.permissions_for_user(user).can_add_subpage()
         )
         return context
@@ -2389,8 +2394,11 @@ class RecursoPage(AdjuntosMixin, Page):
         `None` si la canción no tiene ChordPro. Se crea al pedirlo (botón de
         biblioteca, lista de elementos de una sesión) y no con una señal al
         guardar, para que no nazcan filas de canciones que nadie usa.
+
+        También `None` sin `pk`: es la vista previa de una canción que se está
+        creando, y la fila necesita la página guardada (fase 138).
         """
-        if not (self.chordpro or "").strip():
+        if self.pk is None or not (self.chordpro or "").strip():
             return None
         letra, _ = LetraConAcordes.objects.get_or_create(page=self)
         return letra
