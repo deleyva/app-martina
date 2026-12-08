@@ -60,6 +60,17 @@ _DISMINUIDO = re.compile(r"(°|º|o|dim)$")
 _NOMBRE_DE_GRADO = ("primer", "segundo", "tercer", "cuarto", "quinto", "sexto", "séptimo")
 
 
+# El V mayor de una tonalidad menor, el de la sensible (fase 138). No es de la
+# escala menor natural, así que no es un número: va entre los grados como «V».
+DOMINANTE = "V"
+_ARMONICA = 11  # la sensible, en semitonos sobre la tónica
+
+
+def _n(grado):
+    """El número (1-7) de un grado: la dominante mayor es un quinto."""
+    return 5 if grado == DOMINANTE else grado
+
+
 class PatronNoValido(ValueError):
     """Lo que se ha pedido no se puede guardar. El mensaje es para quien edita."""
 
@@ -142,13 +153,19 @@ def _tipo(romano):
     return "mayor" if romano.isupper() else "menor"
 
 
-def _solo_grados(tokens):
+def _solo_grados(tokens, modo=MODO_DE_PARTIDA):
     """¿Va la progresión entera en mayúsculas o en números?
 
     Entonces está escrita a la manera de aquí, donde «I V IV I» vale igual para
     una canción mayor que para una menor: dice los grados y nada más.
+
+    En una menor hace falta además que alguna mayúscula no sea la suya (I, II o
+    IV): «VI VII V» está escrito como se escribe en menor, y su V es el mayor.
     """
-    return not any(c.islower() for t in tokens for c in _DISMINUIDO.sub("", t))
+    limpios = [_DISMINUIDO.sub("", t) for t in tokens]
+    if any(c.islower() for t in limpios for c in t):
+        return False
+    return modo != "menor" or any(t.isdigit() or t in ("I", "II", "IV") for t in limpios)
 
 
 def _grado(token, modo, solo_grados):
@@ -161,6 +178,8 @@ def _grado(token, modo, solo_grados):
     grados = romanos(modo)
     base = _DISMINUIDO.sub("", token)
     con_circulo = base != token
+    if modo == "menor" and token == DOMINANTE and not solo_grados:
+        return DOMINANTE
     for i, romano in enumerate(grados):
         limpio = romano.rstrip("°")
         if base.lower() != limpio.lower():
@@ -172,8 +191,6 @@ def _grado(token, modo, solo_grados):
             return i + 1
         # Bien escrito salvo la caja: se dice cuál es la buena, no se adivina.
         aviso = f"En una tonalidad {modo} el {_NOMBRE_DE_GRADO[i]} grado es {_tipo(romano)}: escríbelo «{romano}»."
-        if modo == "menor" and base == "V":
-            aviso += " El V mayor, el de la sensible, todavía no está."
         raise PatronNoValido(aviso)
 
     raise PatronNoValido(
@@ -194,7 +211,7 @@ def leer_progresion(texto, modo=MODO_DE_PARTIDA):
         raise PatronNoValido("Escribe la progresión, un acorde por compás: por ejemplo, I V V I.")
     if len(tokens) > MAX_COMPASES:
         raise PatronNoValido(f"La progresión tiene {len(tokens)} compases y el máximo son {MAX_COMPASES}.")
-    solo_grados = _solo_grados(tokens)
+    solo_grados = _solo_grados(tokens, modo)
     return [_grado(t, modo, solo_grados) for t in tokens]
 
 
@@ -204,7 +221,9 @@ def escribir_progresion(grados, separador=" ", modo=MODO_DE_PARTIDA):
     En una tonalidad menor, `[1, 5, 4, 1]` → `i v iv i`.
     """
     los_del_modo = romanos(modo)
-    return separador.join(los_del_modo[g - 1] for g in grados)
+    return separador.join(
+        DOMINANTE if g == DOMINANTE and modo == "menor" else los_del_modo[_n(g) - 1] for g in grados
+    )
 
 
 def grados_de(valor):
@@ -325,11 +344,14 @@ def acordes_de(grados, tonalidad):
     letra0 = _LETRAS.index(t["letra"])
     tonica = _NATURAL[t["letra"]] + t["alt"]
     nombres = []
-    for g in grados:
+    for grado in grados:
+        g = _n(grado)
+        mayor = grado == DOMINANTE and t["modo"] == "menor"
         letra = _LETRAS[(letra0 + g - 1) % 7]
         nota = (tonica + modo["escala"][g - 1]) % 12
         alt = (nota - _NATURAL[letra] + 6) % 12 - 6
-        nombres.append(letra + ("#" * alt if alt > 0 else "b" * -alt) + _SUFIJO[_tipo(modo["grados"][g - 1])])
+        sufijo = "" if mayor else _SUFIJO[_tipo(modo["grados"][g - 1])]
+        nombres.append(letra + ("#" * alt if alt > 0 else "b" * -alt) + sufijo)
     return nombres
 
 

@@ -8013,3 +8013,14 @@ Viene de un encargo más grande (barra única, modo zen, modelos `Pattern` y `So
 - Sin hacer: verlo en un iPad real y con una clase de verdad. En la clase, a 1336 px de ancho, la barra parte en dos filas y el primer botón de la segunda queda debajo del botón flotante de «ver en contexto»; ya pasaba antes con «Práctica» y ahora le toca a «Patrones». No se ha tocado la barra, por encargo.
 - Para la prueba se creó en la base local una clase temporal (226) y un elemento de biblioteca del usuario de pruebas; borrados al terminar.
 - 2026-12-06 · **Desplegada** con el «Despliega» de Jesús: `c43bb1c` en producción, «No migrations to apply». Antes, `pytest musica my_library clases` entero: 889 en verde. En Chrome con la sesión de Jesús, en producción: la letra de We Will Rock You trae «🎸 Patrones (2)», la capa pinta el patrón de piano (captura vista), Escape la cierra sin salir de la página, y `musica:patron_en_el_visor` da La sin `tono` y Si con `?tono=2`. No se ha abierto dentro de una clase de producción ni en un iPad. La tecla N (nota de voz) no se ha tocado; con la capa abierta no llega a la clase, y Jesús lo dio por bueno así.
+
+## Fase 138 — Patrones: el V mayor de una tonalidad menor (2026-12-08) · EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+Petición de Jesús del 8-dic: «completa el quinto y se les enseña», para el capítulo 10 de los libros por progresiones (i – VII – VI – V).
+
+- [x] C972 En una menor, `i VII VI V` se guarda y se vuelve a leer igual; el V es mayor (`patrones.DOMINANTE`). Solo grados (`I V IV I`, `1 5 4 1`) sigue siendo el quinto de la escala. Falsador: `test_el_v_mayor_en_una_menor_se_lee_se_guarda_y_se_nombra`.
+- [x] C973 El piano escribe y toca la sensible solo en el compás del V, con su alteración (sostenido, becuadro o doble sostenido), en las doce menores y todos los patrones. Falsador: el test «el V mayor de una menor lleva la sensible» de `patron_piano.test.js`.
+- [x] C974 El rasgueo nombra el acorde mayor (Mi en La menor) y pinta su diagrama. Visto en Chrome en local, igual que el piano (sol sostenido en las dos manos).
+
+- Sin modelos ni migración. Tocado: `musica/services/patrones.py`, `patron_piano.js` (fuente y compilado), sus dos tests y el texto de ayuda de los dos formularios. `pytest musica`: 244 en verde; `bun test`: 225.
+- Sin hacer: oírlo; el IV mayor en menor (dórico: Gil, Mad World) sigue sin poder escribirse.

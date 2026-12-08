@@ -209,7 +209,6 @@ class ModoMenorTest(SimpleTestCase):
 
     def test_con_minusculas_la_caja_tiene_que_cuadrar_con_el_modo(self):
         casos = {
-            "i V iv i": ("quinto grado es menor", "«v»", "El V mayor, el de la sensible, todavía no está"),
             "i IV": ("cuarto grado es menor", "«iv»"),
             "i iii": ("tercer grado es mayor", "«III»"),
             "i vi": ("sexto grado es mayor", "«VI»"),
@@ -223,13 +222,35 @@ class ModoMenorTest(SimpleTestCase):
                 patrones.leer_progresion(texto, "menor")
             for trozo in trozos:
                 self.assertIn(trozo, str(cm.exception), texto)
-        # El aviso del V mayor es solo de las menores, y solo para ese grado.
-        with self.assertRaises(patrones.PatronNoValido) as cm:
-            patrones.leer_progresion("i IV", "menor")
-        self.assertNotIn("sensible", str(cm.exception))
-        with self.assertRaises(patrones.PatronNoValido) as cm:
-            patrones.valor_de_patron({"progresion": "i V iv i", "tonalidad": "Bm"})
-        self.assertIn("todavía no está", str(cm.exception))
+
+    # --- Fase 138: el V mayor de una menor, el de la sensible ---
+
+    def test_el_v_mayor_en_una_menor_se_lee_se_guarda_y_se_nombra(self):
+        V = patrones.DOMINANTE
+        self.assertEqual(patrones.leer_progresion("i VII VI V", "menor"), [1, 7, 6, V])
+        self.assertEqual(patrones.leer_progresion("i – iv – V – i", "menor"), [1, 4, V, 1])
+        # Escrito como se escribe en menor, aunque no haya minúsculas.
+        self.assertEqual(patrones.leer_progresion("VI VII V", "menor"), [6, 7, V])
+        # Solo grados (hay una mayúscula que no es de menor, o números): el quinto de la escala.
+        self.assertEqual(patrones.leer_progresion("I V IV I", "menor"), [1, 5, 4, 1])
+        self.assertEqual(patrones.leer_progresion("1 5 4 1", "menor"), [1, 5, 4, 1])
+        self.assertEqual(patrones.leer_progresion("i v iv i", "menor"), [1, 5, 4, 1])
+        for texto in ("i VII VI V", "VI VII V", "V", "i v V i"):
+            grados = patrones.leer_progresion(texto, "menor")
+            self.assertEqual(patrones.leer_progresion(patrones.escribir_progresion(grados, modo="menor"), "menor"), grados)
+        valor = patrones.valor_de_patron({"progresion": "i VII VI V", "tonalidad": "Am"})
+        self.assertEqual(valor["progresion"], "i VII VI V")
+        self.assertEqual(patrones.para_el_navegador(valor)["grados"], [1, 7, 6, "V"])
+        self.assertEqual(patrones.progresion_legible(valor), "i – VII – VI – V")
+        self.assertEqual(patrones.acordes_de([1, 7, 6, V], "Am"), ["Am", "G", "F", "E"])
+        self.assertEqual(patrones.acordes_de([1, V], "Dm"), ["Dm", "A"])
+        self.assertEqual(patrones.acordes_de([1, V], "Cm"), ["Cm", "G"])
+        rasgueo = patrones.rasgueo_para_el_navegador({**valor, "patron": "negras"})
+        self.assertEqual(rasgueo["grados"], ["i", "VII", "VI", "V"])
+        self.assertEqual(rasgueo["acordes"]["Em"], ["Em", "D", "C", "B"])
+        # Pasado a una mayor es su quinto, que ya es mayor.
+        self.assertEqual(patrones.escribir_progresion([1, V], modo="mayor"), "I V")
+        self.assertEqual(patrones.acordes_de([1, V], "C"), ["C", "G"])
 
     def test_en_mayor_lo_que_valia_sigue_valiendo_y_se_guarda_igual(self):
         for texto, grados, guardado in (
@@ -300,7 +321,9 @@ class ModoMenorTest(SimpleTestCase):
         limpio = bloque.clean(bloque.to_python({**PATRON, "progresion": "I V IV I", "tonalidad": "Bm"}))
         self.assertEqual((limpio["progresion"], limpio["tonalidad"]), ("i v iv i", "Bm"))
         with self.assertRaises(ValidationError):
-            bloque.clean(bloque.to_python({**PATRON, "progresion": "i V iv i", "tonalidad": "Bm"}))
+            bloque.clean(bloque.to_python({**PATRON, "progresion": "i IV iv i", "tonalidad": "Bm"}))
+        limpio = bloque.clean(bloque.to_python({**PATRON, "progresion": "i V iv i", "tonalidad": "Bm"}))
+        self.assertEqual(limpio["progresion"], "i V iv i")
 
 
 @override_settings(ALLOWED_HOSTS=["*"])
@@ -585,13 +608,13 @@ class FichaDePianoTest(TestCase):
             dict(ficha.content[0].value),
             {"titulo": "", "progresion": "i v iv i", "patron": "negras", "tonalidad": "Bm", "tempo": 80, "por_linea": 0},
         )
-        # El V mayor entre minúsculas no se guarda, y se dice por qué.
+        # Un grado con la caja de otro modo no se guarda, y se dice por qué.
         r = self.client.post(
             reverse("musica:anadir_patron", args=[ficha.pk]),
-            {"progresion": "i V iv i", "patron": "negras", "tonalidad": "Bm"},
+            {"progresion": "i IV iv i", "patron": "negras", "tonalidad": "Bm"},
             HTTP_HX_REQUEST="true",
         )
-        self.assertIn("El V mayor, el de la sensible, todavía no está", r.content.decode())
+        self.assertIn("cuarto grado es menor", r.content.decode())
         self.assertEqual(len(DictadoPage.objects.get(pk=ficha.pk).content), 1)
 
         # Pasarlo a una mayor desde su editor, sin tocar la progresión, conserva los grados.

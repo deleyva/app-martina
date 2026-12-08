@@ -4,6 +4,7 @@ import {
   CANAL_DERECHA,
   CANAL_IZQUIERDA,
   CORCHEAS_POR_COMPAS,
+  DOMINANTE,
   INTENSIDAD,
   MAX_VUELTAS,
   MINUTOS_DE_BUCLE,
@@ -852,4 +853,33 @@ describe("la última línea (fase 130)", () => {
     // abcjs lo lee igual sin la directiva.
     expect(ABCJS.parseOnly(abc(tonalidad("Eb"), [1, 5, 1, 4], p, { porLinea: 3 }))[0].warnings || []).toEqual([]);
   });
+});
+
+// --- Fase 138: el V mayor de una menor ---------------------------------------------
+
+test("el V mayor de una menor lleva la sensible, escrita con su alteración", () => {
+  const V = DOMINANTE;
+  const cs = compases(tonalidad("Am"), [1, 7, 6, V], patron("negras"));
+  expect(cs.map((c) => c.cifrado.texto)).toEqual(["Am", "G", "F", "E"]);
+  expect(cs[3].cifrado.romano).toBe("V");
+  expect(cs[3].derecha[0].notas.map((n) => n.midi % 12).sort((a, b) => a - b)).toEqual([4, 8, 11]);
+  // La sensible solo en su compás: el VII del segundo sigue siendo sol natural.
+  expect(cs[1].derecha[0].notas.some((n) => n.escrita)).toBe(false);
+  expect(abc(tonalidad("Am"), [1, 7, 6, V], patron("negras"))).toContain("[E^GB]");
+  expect(abc(tonalidad("Dm"), [1, V], patron("redondas"))).toContain('"A"[^CEA]8');
+  // Con bemol en la armadura la sensible es un becuadro; con sostenido, un doble sostenido.
+  expect(abc(tonalidad("Cm"), [1, V], patron("redondas"))).toMatch(/"G"\[[^\]]*=B/);
+  expect(abc(tonalidad("G#m"), [1, V], patron("redondas"))).toContain("^^F");
+  for (const t of TONALIDADES.filter((x) => x.modo === "menor")) {
+    for (const p of PATRONES) {
+      const tocados = compases(tonalidad(t.id), [1, 4, V, 1, 6, V], p);
+      const raiz = tocados[2].cifrado.raiz.midi % 12;
+      for (const c of [tocados[2], tocados[5]]) {
+        const acorde = c.derecha.filter((e) => !e.escala).flatMap((e) => e.notas);
+        for (const n of acorde) expect([0, 4, 7]).toContain((n.midi - raiz + 120) % 12);
+      }
+    }
+  }
+  // En una mayor es su quinto, sin más.
+  expect(compases(tonalidad("C"), [1, V], patron("negras"))[1].cifrado.texto).toBe("G");
 });

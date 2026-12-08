@@ -91,6 +91,14 @@ const HUECO_MINIMO = 0.04;
 export const MINUTOS_DE_BUCLE = 5;
 export const MAX_VUELTAS = 64;
 
+// El V mayor de una tonalidad menor (fase 138): entre los grados va como «V».
+// En su compás la escala es la armónica, con la sensible, que se escribe con su
+// alteración porque no está en la armadura.
+export const DOMINANTE = "V";
+const ARMONICA = [0, 2, 3, 5, 7, 8, 11];
+const numero = (g) => (g === DOMINANTE ? 5 : g);
+const laDe = (t, g) => (g === DOMINANTE && t.armonica ? t.armonica : t);
+
 export function tonalidad(id) {
   const t = TONALIDADES.find((x) => x.id === id);
   if (!t) throw new Error("Tonalidad desconocida: " + id);
@@ -99,7 +107,7 @@ export function tonalidad(id) {
   const semitono = (SEMITONOS[t.letra] + t.alt + 12) % 12;
   // La tónica de referencia, entre do4 y si4.
   const octava = 4;
-  return {
+  const natural = {
     ...t,
     semitono,
     octava,
@@ -108,6 +116,10 @@ export function tonalidad(id) {
     escala: modo.escala,
     romanos: modo.grados,
   };
+  if (t.modo === "menor") {
+    natural.armonica = { ...natural, escala: ARMONICA, romanos: modo.grados.map((r, i) => (i === 4 ? DOMINANTE : r)), natural };
+  }
+  return natural;
 }
 
 export function patron(id) {
@@ -132,6 +144,7 @@ export function nota(t, paso) {
     alter,
     octava: t.octava + octavas + Math.floor(L / 7),
     midi: t.midi + t.escala[grado] + 12 * octavas,
+    ...(t.natural && t.escala[grado] !== t.natural.escala[grado] ? { escrita: true } : {}),
   };
 }
 
@@ -155,10 +168,12 @@ function posiciones(grado) {
 // anterior (a igual distancia, la de la nota aguda más baja).
 export function voces(t, grados) {
   let anterior = null;
-  return grados.map((g) => {
-    if (!Number.isInteger(g) || g < 1 || g > 7) throw new Error("Grado desconocido: " + g);
+  return grados.map((grado) => {
+    const g = numero(grado);
+    if (!Number.isInteger(g) || g < 1 || g > 7) throw new Error("Grado desconocido: " + grado);
+    const tg = laDe(t, grado);
     const candidatas = posiciones(g)
-      .map((pasos) => pasos.map((p) => nota(t, p)))
+      .map((pasos) => pasos.map((p) => nota(tg, p)))
       .filter((ns) => ns[0].midi >= DERECHA.min && ns[2].midi <= DERECHA.max);
     let mejor;
     if (!anterior) {
@@ -307,14 +322,16 @@ export function escalas(t, grados, p, cuantas) {
   );
   const salidas = { "-1": null, 1: null };
   let anterior = null;
-  return grados.map((g, i) => {
+  return grados.map((grado, i) => {
+    const g = numero(grado);
+    const tg = laDe(t, grado);
     const rumbo = rumbos[i];
     const centro = rumbo < 0 ? ESCALAS.bajan : ESCALAS.suben;
     const candidatas = [];
     for (let k = -3; k <= 4; k++) {
       for (const x of [0, 2, 4]) {
-        const salida = nota(t, g - 1 + x + 7 * k);
-        const notas = carrera(t, salida, rumbo, cuantas);
+        const salida = nota(tg, g - 1 + x + 7 * k);
+        const notas = carrera(tg, salida, rumbo, cuantas);
         if (notas.every((n) => n.midi >= ESCALAS.min && n.midi <= ESCALAS.max)) candidatas.push({ salida, notas, fundamental: x === 0 });
       }
     }
@@ -339,11 +356,13 @@ export function compases(t, grados, p) {
   const octavas = octavasDeLaIzquierda(derechas);
   const deEscala = p.derecha.find(([que]) => que === "escala");
   const figuracion = deEscala ? escalas(t, grados, p, deEscala[1] / SEMICORCHEA) : null;
-  return grados.map((g, i) => {
+  return grados.map((grado, i) => {
+    const g = numero(grado);
+    const tg = laDe(t, grado);
     const derecha = derechas[i];
     // La tríada de la izquierda: la misma, una o dos octavas más abajo.
-    const izquierda = derecha.map((n) => nota(t, n.paso - 7 * octavas));
-    const b = bajo(t, g);
+    const izquierda = derecha.map((n) => nota(tg, n.paso - 7 * octavas));
+    const b = bajo(tg, g);
     const mano = (sucesos, triada, propios) =>
       sucesos.flatMap(([que, dur]) => {
         if (que === "escala") {
@@ -354,11 +373,11 @@ export function compases(t, grados, p) {
         return [{ notas: toca[que], dur }];
       });
     return {
-      grado: g,
-      cifrado: cifrado(t, g),
+      grado,
+      cifrado: cifrado(tg, g),
       ...(figuracion ? { escala: { rumbo: figuracion[i].rumbo, salida: figuracion[i].salida } } : {}),
       derecha: mano(p.derecha, derecha, {}),
-      izquierda: mano(p.izquierda, izquierda, { bajo: [b], quinta: [quinta(t, b)] }),
+      izquierda: mano(p.izquierda, izquierda, { bajo: [b], quinta: [quinta(tg, b)] }),
     };
   });
 }
@@ -366,8 +385,10 @@ export function compases(t, grados, p) {
 // --- ABC ----------------------------------------------------------------------
 
 // Sin alteraciones escritas: son notas de la escala y las pone la armadura.
+// Salvo la sensible del V mayor en menor, que no está en ella.
+const ALTERACION = { "-1": "_", 0: "=", 1: "^", 2: "^^" };
 function notaAbc(n) {
-  return n.octava >= 5 ? n.letra.toLowerCase() + "'".repeat(n.octava - 5) : n.letra + ",".repeat(4 - n.octava);
+  return (n.escrita ? ALTERACION[n.alter] || "" : "") + (n.octava >= 5 ? n.letra.toLowerCase() + "'".repeat(n.octava - 5) : n.letra + ",".repeat(4 - n.octava));
 }
 
 // La 8va (fase 130): un tramo de notas seguidas por encima del la5, dentro del
