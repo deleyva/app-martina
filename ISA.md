@@ -8046,7 +8046,7 @@ La causa es la misma en los tres. Mientras se crea una página, la vista previa 
 - Aviso: la fase 138, de otra sesión, numera sus criterios C972–C974, que ya usa la fase 132.
 - 2026-12-08 · **Desplegada** con el «despliega» de Jesús, junto con la fase 138: push `ef5e1c2..960af01`, el servidor en `960af01`, «No migrations to apply». Antes, `makemigrations --check` sin cambios. En Chrome con la sesión de Jesús, en producción: la vista previa de una ficha nueva en «Piano por progresiones» (libro 1055) y la de un libro nuevo en el índice (página 4) cargan sin error, las dos desde `/cms/pages/add/…/preview/` y sin escribir en el formulario, para que el autoguardado no creara nada. Con las páginas guardadas sigue todo igual: el libro enseña «＋ Ficha de audición o de piano» y la ficha «1 · Un acorde: Do» su editor entero. Que dejen de llegar los correos se verá la próxima vez que alguien cree una página.
 
-## Fase 140 — La puerta para montar clases desde fuera: API de libros del grupo y de sesiones (2026-12-08) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE (sin migraciones)
+## Fase 140 — La puerta para montar clases desde fuera: API de libros del grupo y de sesiones (2026-12-08) · DESPLEGADA EL 2026-12-08 (`03cd3f3`, sin migraciones) Y COMPROBADA EN PRODUCCIÓN
 
 **Goal (literal de Jesús, 2026-12-08):** «Vamos a probar a crear contigo las clases de mañana. Ten en cuenta lo que hablamos en [el artículo del horario y las 143 sesiones]. Crea los endpoints API necesarios en la apps.iesmartinabescos.es.»
 
@@ -8069,7 +8069,7 @@ La causa es la misma en los tres. Mientras se crea una página, la vista previa 
 - [x] **C980** — Añadir, reordenar y quitar elementos funciona, y reordenar con una lista que no es exactamente la de la sesión da 422 sin tocar nada. *Falsador: tests.* **Evidencia:** `test_anadir_va_al_final_y_no_repite`, `test_reordenar_y_rechazar_un_orden_incompleto` (tres órdenes malos, 422, y la sesión sigue igual), `test_quitar_solo_lo_que_no_ha_pasado_por_clase`.
 - [x] **C981** — Grupo ajeno o sesión de otro profesor: 404. Sin clave: 401. *Falsador: tests.* **Evidencia:** `test_grupo_ajeno_y_sesion_de_otro_dan_404` (incluye otro profesor del mismo grupo y un libro de otro grupo) y `test_sin_clave_da_401`.
 - [x] **C982** — Las suites de `clases` no empeoran. *Falsador: pytest.* **Evidencia:** `pytest clases`: 372 passed, 0 failed.
-- [ ] **C983** — Desplegado, y las clases del 9-dic creadas por la API se ven en `/clases/` con la sesión de Jesús. *Falsador: Chrome.*
+- [x] **C983** — Desplegado, y las clases del 9-dic creadas por la API se ven en `/clases/` con la sesión de Jesús. *Falsador: Chrome.* **Evidencia:** servidor en `03cd3f3`, «No migrations to apply». Sesiones 269 (3-EG-BIL, 11 elementos), 270 (1-G-BIL, 8) y 271 (3-FH, 7) creadas con `POST …/sesiones`, las tres con `no_anadidos` vacío y el orden pedido. La 271 vista en el Chrome de Jesús (captura: título, notas, «Stand by Me» el primero con su nota). Las 269 y 270, leídas por la API, no en navegador.
 
 ### Anti-claims
 
@@ -8089,3 +8089,7 @@ La causa es la misma en los tres. Mientras se crea una página, la vista previa 
 - **Extras sueltos:** clave con `0` de libro; entran imagen, documento, vídeo, enlace, recorte, letra, ejercicio y recurso. Una `ScorePage` entera no entra.
 - **Sin segunda mirada independiente.** Toca permisos, pero solo añade rutas detrás de `grupo_del_profesor` y de `teacher=request.user`, con test de grupo ajeno, de otro profesor del mismo grupo y de libro de otro grupo.
 - **Falta (C983):** el «despliega» de Jesús, y crear con la API las clases del miércoles 9-dic (3-EG-BIL a 2ª, 1-G-BIL a 5ª, 3-FH a 6ª) con el orden que pide cada hora.
+- **2026-12-08 — Desplegada** («despliega»). Copia previa `production_backup_2026_12_08T18_00_13`; push de `03cd3f3`; `just deploy-production` con salida 0.
+- **Cómo prepara Jesús una clase, leído de las nueve últimas sesiones de los tres grupos:** lectura rítmica (repite la última y añade la siguiente), «El pentagrama sin clave», «Tricordios y terceras» de Ordenamientos, a veces un test de ¼ de tono, y tres canciones al final; los días de ukelele, entre cuatro y siete ejercicios de Ukulele Aerobics antes de las canciones. Pidió que rítmica, melódica y ordenamientos estén siempre: «los hacemos enseguida y nos viene muy bien».
+- **Las tres del 9-dic** llevan eso mismo en otro orden (artículo del horario): 3-EG-BIL calienta con ukelele sabido y deja lo nuevo para después; 1-G-BIL y 3-FH, a 5ª y 6ª, empiezan tocando y hacen las lecturas en una parada. Sin teoría del libro ni test de oído ese día. El chart de banda de Stand by Me no entra: lleva 6 veces saltado en 3-FH.
+- **Este apunte del ISA queda en un commit local sin push**: sale con el siguiente despliegue.
