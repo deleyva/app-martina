@@ -8014,7 +8014,7 @@ Viene de un encargo más grande (barra única, modo zen, modelos `Pattern` y `So
 - Para la prueba se creó en la base local una clase temporal (226) y un elemento de biblioteca del usuario de pruebas; borrados al terminar.
 - 2026-12-06 · **Desplegada** con el «Despliega» de Jesús: `c43bb1c` en producción, «No migrations to apply». Antes, `pytest musica my_library clases` entero: 889 en verde. En Chrome con la sesión de Jesús, en producción: la letra de We Will Rock You trae «🎸 Patrones (2)», la capa pinta el patrón de piano (captura vista), Escape la cierra sin salir de la página, y `musica:patron_en_el_visor` da La sin `tono` y Si con `?tono=2`. No se ha abierto dentro de una clase de producción ni en un iPad. La tecla N (nota de voz) no se ha tocado; con la capa abierta no llega a la clase, y Jesús lo dio por bueno así.
 
-## Fase 138 — Patrones: el V mayor de una tonalidad menor (2026-12-08) · EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 138 — Patrones: el V mayor de una tonalidad menor (2026-12-08) · DESPLEGADA EL 2026-12-08 CON LA FASE 139 (`960af01`, sin migraciones); SIN COMPROBAR EN PRODUCCIÓN
 
 Petición de Jesús del 8-dic: «completa el quinto y se les enseña», para el capítulo 10 de los libros por progresiones (i – VII – VI – V).
 
@@ -8025,7 +8025,7 @@ Petición de Jesús del 8-dic: «completa el quinto y se les enseña», para el 
 - Sin modelos ni migración. Tocado: `musica/services/patrones.py`, `patron_piano.js` (fuente y compilado), sus dos tests y el texto de ayuda de los dos formularios. `pytest musica`: 244 en verde; `bun test`: 225.
 - Sin hacer: oírlo; el IV mayor en menor (dórico: Gil, Mad World) sigue sin poder escribirse.
 
-## Fase 139 — La vista previa de una página que se está creando ya no da error 500 (2026-12-08) · EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 139 — La vista previa de una página que se está creando ya no da error 500 (2026-12-08) · DESPLEGADA EL 2026-12-08 (`960af01`, sin migraciones) Y COMPROBADA EN PRODUCCIÓN
 
 **Goal (literal de Jesús, 2026-12-08):** «sí, arréglalo», sobre los tres correos de error que preguntó qué eran: `NoReverseMatch` en `/indice-de-recursos-musicales/piano-por-progresiones/<uuid>/` (28-nov, dos correos, `anadir_audiometrico`) y en `/indice-de-recursos-musicales/<uuid>/` (7-dic, `crear_ficha`).
 
@@ -8044,3 +8044,4 @@ La causa es la misma en los tres. Mientras se crea una página, la vista previa 
 - Gotcha: Wagtail 7 autoguarda. Al escribir el título en «Añadir página» la página se guarda como borrador y la vista previa ya tiene `pk`. Para ver en el navegador la vista previa de una página sin guardar hay que abrir el panel sin tocar el formulario. Así se creó en local el borrador 1134 al probar; borrado.
 - Sin hacer: en la vista previa de un libro sin guardar, «Añadir capítulo» y «Editar» llevan a `/cms/pages/None/…`. Son enlaces muertos dentro de la vista previa, sin error ni correo.
 - Aviso: la fase 138, de otra sesión, numera sus criterios C972–C974, que ya usa la fase 132.
+- 2026-12-08 · **Desplegada** con el «despliega» de Jesús, junto con la fase 138: push `ef5e1c2..960af01`, el servidor en `960af01`, «No migrations to apply». Antes, `makemigrations --check` sin cambios. En Chrome con la sesión de Jesús, en producción: la vista previa de una ficha nueva en «Piano por progresiones» (libro 1055) y la de un libro nuevo en el índice (página 4) cargan sin error, las dos desde `/cms/pages/add/…/preview/` y sin escribir en el formulario, para que el autoguardado no creara nada. Con las páginas guardadas sigue todo igual: el libro enseña «＋ Ficha de audición o de piano» y la ficha «1 · Un acorde: Do» su editor entero. Que dejen de llegar los correos se verá la próxima vez que alguien cree una página.
