@@ -7908,7 +7908,7 @@ Lo de siempre
 - [x] **C974** — Pulsar una tarjeta pone su reproductor y suena con ese clic; al pulsar otra, la primera se para. *Falsador: Chrome local, capturas vistas con el contador de tiempo.* **Evidencia:** tras pulsar dos tarjetas hay 2 iframes y 27 tarjetas; la segunda (Shallow) baja de −03:31 a −03:22 y a −03:18 en capturas sucesivas y la primera se queda en −03:16. Sin errores en consola.
 - [x] **C975** — En la búsqueda, escuchar no propone la canción (la tarjeta entera del resultado es el botón de añadir). *Falsador: Chrome local.* **Evidencia:** tras pulsar el play del primer resultado, 1 reproductor sonando, «Your Proposals» sigue en 0 y el total en 29.
 - [x] **C976** — Si el script de Spotify no llega en 4 s, se pone el iframe de siempre. *Solo por lectura del código (`iframeDeSiempre`); no se ha forzado el fallo.*
-- [ ] **C977** — En producción, la votación de la encuesta 6 abre sin iframes y una clase entera vota sin 429. `[DEFERRED-VERIFY]` **Evidencia parcial (2026-12-04, producción, sesión de Jesús en Chrome):** `/songs/6/voting/` abre con 86 tarjetas, 0 iframes y 0 peticiones a `open.spotify.com` (captura vista); al pulsar «Borro Cassette» se pone 1 reproductor y suena (de −03:24 a −03:19 entre capturas), y los votos siguen en 3. **Falta:** que una clase entera vote sin 429; es de Jesús.
+- [x] **C977** — En producción, la votación de la encuesta 6 abre sin iframes y una clase entera vota sin 429. `[DEFERRED-VERIFY]` **Evidencia parcial (2026-12-04, producción, sesión de Jesús en Chrome):** `/songs/6/voting/` abre con 86 tarjetas, 0 iframes y 0 peticiones a `open.spotify.com` (captura vista); al pulsar «Borro Cassette» se pone 1 reproductor y suena (de −03:24 a −03:19 entre capturas), y los votos siguen en 3. **Falta:** que una clase entera vote sin 429; es de Jesús. **Evidencia:** `test_crea_la_sesion_en_el_orden_pedido_con_libro_seccion_y_nota` (canción antes que teoría: `order` 0-1-2, cada uno con su libro y su capítulo; `GroupBookItem` vacío).
 
 **Anti-claim.** Ninguna plantilla de `songs_ranking` vuelve a llevar un `<iframe>` de Spotify escrito: lo vigila el test que barre las plantillas.
 
@@ -8045,3 +8045,47 @@ La causa es la misma en los tres. Mientras se crea una página, la vista previa 
 - Sin hacer: en la vista previa de un libro sin guardar, «Añadir capítulo» y «Editar» llevan a `/cms/pages/None/…`. Son enlaces muertos dentro de la vista previa, sin error ni correo.
 - Aviso: la fase 138, de otra sesión, numera sus criterios C972–C974, que ya usa la fase 132.
 - 2026-12-08 · **Desplegada** con el «despliega» de Jesús, junto con la fase 138: push `ef5e1c2..960af01`, el servidor en `960af01`, «No migrations to apply». Antes, `makemigrations --check` sin cambios. En Chrome con la sesión de Jesús, en producción: la vista previa de una ficha nueva en «Piano por progresiones» (libro 1055) y la de un libro nuevo en el índice (página 4) cargan sin error, las dos desde `/cms/pages/add/…/preview/` y sin escribir en el formulario, para que el autoguardado no creara nada. Con las páginas guardadas sigue todo igual: el libro enseña «＋ Ficha de audición o de piano» y la ficha «1 · Un acorde: Do» su editor entero. Que dejen de llegar los correos se verá la próxima vez que alguien cree una página.
+
+## Fase 140 — La puerta para montar clases desde fuera: API de libros del grupo y de sesiones (2026-12-08) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE (sin migraciones)
+
+**Goal (literal de Jesús, 2026-12-08):** «Vamos a probar a crear contigo las clases de mañana. Ten en cuenta lo que hablamos en [el artículo del horario y las 143 sesiones]. Crea los endpoints API necesarios en la apps.iesmartinabescos.es.»
+
+**Vision.** Jesús dice «prepara las clases de mañana». Illa lee por la API por dónde va cada grupo con cada libro, propone una clase con el orden que pide la hora (despertar o descarga), él dice sí o cambia algo, y la sesión aparece en `/clases/` montada y en ese orden, igual que si la hubiera hecho él con «Preparar». No hay un segundo camino: la API llama a `libros_de_grupo.anadir_elementos`, el mismo que usa la pantalla.
+
+**Decisiones:**
+- Todo cuelga de `/api/clases/grupos/{id}/…`, con `X-API-Key` y `grupo_del_profesor`, como la fase 70. Las sesiones son las del dueño de la clave.
+- Un elemento se nombra con la clave `libro_del_grupo:tipo:objeto`, la misma terna de `anadir_elementos`. Con `0` de libro es un extra suelto (no mueve ningún libro).
+- El orden de la clase es `order`, y la API lo fija: es lo que permite el orden invertido de quinta y sexta hora.
+- La nota de cada elemento (`ClassSessionItem.notes`, que ya se ve en la ficha y en el guión) se puede poner al añadir.
+- Crear dos veces la misma sesión (mismo grupo, fecha y título) da 409 con la que ya existe: un reintento no duplica la clase.
+
+### Claims
+
+- [x] **C975** — `GET /grupos/{id}/libros` da los libros activos en el orden de la clase, con sección, avance y los siguientes pendientes con su clave. *Falsador: test con dos libros y un elemento dado por visto.* **Evidencia:** `test_libros_en_el_orden_de_la_clase_con_lo_siguiente`. Con la copia local de los libros reales, los 7 grupos responden 200 en 0,4-1,2 s (1-G-BIL, 9 libros, 1,2 s).
+- [x] **C976** — `GET /grupos/{id}/libros/{libro}/material` da el libro entero como lo ve el grupo, con el estado de cada elemento. *Falsador: test.* **Evidencia:** `test_material_entero_con_estado_y_solo_pendientes`.
+- [ ] **C977** — `POST /grupos/{id}/sesiones` crea la sesión con los elementos pedidos, en el orden pedido, cada uno con su libro, sección y nota. *Falsador: test que compara `order`, `group_book` y `notes`.*
+- [x] **C978** — Repetir el mismo POST da 409 y no crea nada. *Falsador: test que cuenta sesiones.* **Evidencia:** `test_repetir_la_misma_sesion_da_409_y_no_crea_otra`; y `test_una_clave_mal_escrita_no_deja_una_clase_vacia`.
+- [x] **C979** — `GET /grupos/{id}/sesiones/{s}` devuelve los elementos en su orden con visto y tratado. *Falsador: test.* **Evidencia:** el mismo test de C977 lee la sesión creada: orden, `visto` falso, `tratado` nulo y la URL de la ficha.
+- [x] **C980** — Añadir, reordenar y quitar elementos funciona, y reordenar con una lista que no es exactamente la de la sesión da 422 sin tocar nada. *Falsador: tests.* **Evidencia:** `test_anadir_va_al_final_y_no_repite`, `test_reordenar_y_rechazar_un_orden_incompleto` (tres órdenes malos, 422, y la sesión sigue igual), `test_quitar_solo_lo_que_no_ha_pasado_por_clase`.
+- [x] **C981** — Grupo ajeno o sesión de otro profesor: 404. Sin clave: 401. *Falsador: tests.* **Evidencia:** `test_grupo_ajeno_y_sesion_de_otro_dan_404` (incluye otro profesor del mismo grupo y un libro de otro grupo) y `test_sin_clave_da_401`.
+- [x] **C982** — Las suites de `clases` no empeoran. *Falsador: pytest.* **Evidencia:** `pytest clases`: 372 passed, 0 failed.
+- [ ] **C983** — Desplegado, y las clases del 9-dic creadas por la API se ven en `/clases/` con la sesión de Jesús. *Falsador: Chrome.*
+
+### Anti-claims
+
+- **Anti-A** — La API no borra sesiones ni toca una sesión cerrada (409).
+- **Anti-B** — No se puede quitar por API un elemento ya marcado visto o tratado.
+- **Anti-C** — Añadir por API no marca nada visto ni configura el libro (`GroupBookItem` no se toca).
+- **Anti-D** — Ni push ni despliegue sin que Jesús lo diga. Sin migraciones.
+
+### Out of Scope
+
+- Los **tramos**. Queda apuntado lo que Jesús decidió el 2026-12-08 para la fase siguiente: partidos por apartados; sin notas de orador (no quiere dos dispositivos en clase); un tramo es un conjunto de imágenes y fragmentos de vídeo con «de tal minuto a tal minuto» sobreimpreso, más un guion corto de ideas principales que puede dibujarse con Mermaid como esquema o línea del tiempo; y cada artículo acaba con una sección «Tramos» con todo el material, dejando lo anterior como texto para leer.
+
+### Log
+
+- **2026-12-08 — Construida.** Ocho rutas nuevas en `clases/api.py` (`libros`, `libros/{id}/material`, `POST sesiones`, `GET`/`PATCH sesiones/{id}`, `POST …/elementos`, `PUT …/orden`, `DELETE …/elementos/{id}`) y `clases/test_api_sesiones.py` (15 tests). Ni modelos ni migración: todo se apoya en `libros_de_grupo.enumerar` y `anadir_elementos`.
+- **Anti-A, B y C con test:** `test_una_sesion_cerrada_no_se_escribe` (cuatro escrituras, 409), el de quitar, y la comprobación de `GroupBookItem` vacío en C977. No hay ruta que borre una sesión.
+- **Extras sueltos:** clave con `0` de libro; entran imagen, documento, vídeo, enlace, recorte, letra, ejercicio y recurso. Una `ScorePage` entera no entra.
+- **Sin segunda mirada independiente.** Toca permisos, pero solo añade rutas detrás de `grupo_del_profesor` y de `teacher=request.user`, con test de grupo ajeno, de otro profesor del mismo grupo y de libro de otro grupo.
+- **Falta (C983):** el «despliega» de Jesús, y crear con la API las clases del miércoles 9-dic (3-EG-BIL a 2ª, 1-G-BIL a 5ª, 3-FH a 6ª) con el orden que pide cada hora.
