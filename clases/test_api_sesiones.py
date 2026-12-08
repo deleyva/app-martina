@@ -247,3 +247,63 @@ def test_grupo_ajeno_y_sesion_de_otro_dan_404(client, grupo, libros, clave, sesi
 def test_sin_clave_da_401(client, grupo):
     assert client.get(f"/api/clases/grupos/{grupo.pk}/libros").status_code == 401
     assert client.post(f"/api/clases/grupos/{grupo.pk}/sesiones", data="{}", content_type="application/json").status_code == 401
+
+
+# === Fase 141 — Evaluable desde la API ===
+
+
+@pytest.fixture
+def lectura_ritmica(grupo):
+    """Un plan del 2º trimestre para el grupo, con su instrumento de lectura rítmica."""
+    from calificaciones.models import Instrumento, MarcoEvaluacion, Plan
+
+    marco = MarcoEvaluacion.objects.create(
+        subject=grupo.subject, nivel="3º ESO", academic_year="2026-2027", peso_trimestres={"1": 20, "2": 30, "3": 50}
+    )
+    plan = Plan.objects.create(marco=marco, trimestre=2, nombre="2ª evaluación")
+    plan.groups.add(grupo)
+    return Instrumento.objects.create(plan=plan, nombre="Lectura rítmica", abreviatura="L.rít")
+
+
+def test_instrumentos_del_grupo_con_el_trimestre_de_la_fecha(client, grupo, clave, lectura_ritmica):
+    r = _api(client, "get", f"/grupos/{grupo.pk}/instrumentos?fecha=2027-01-12", clave)
+    assert r.status_code == 200, r.content
+    assert r.json() == [{
+        "trimestre": 2, "plan": "2ª evaluación", "actual": True,
+        "instrumentos": [{"id": lectura_ritmica.pk, "nombre": "Lectura rítmica", "abreviatura": "L.rít"}],
+    }]
+    assert _api(client, "get", f"/grupos/{grupo.pk}/instrumentos?fecha={MANANA}", clave).json()[0]["actual"] is False
+
+
+def test_un_elemento_entra_ya_evaluable(client, grupo, libros, clave, lectura_ritmica):
+    t = _claves(client, grupo, clave, libros[0])
+    datos = _crear(client, grupo, clave, [{"clave": t["a1"], "evaluable": lectura_ritmica.pk}, t["a2"]]).json()
+    assert [e["evaluable"] for e in datos["elementos"]] == [
+        {"id": lectura_ritmica.pk, "nombre": "Lectura rítmica", "trimestre": 2}, None,
+    ]
+    assert ClassSessionItem.objects.get(pk=datos["elementos"][0]["id"]).instrumento == lectura_ritmica
+
+
+def test_un_instrumento_de_otro_grupo_da_422_y_no_crea_la_clase(client, grupo, libros, clave, lectura_ritmica):
+    from calificaciones.models import Instrumento, Plan
+
+    ajeno = Instrumento.objects.create(
+        plan=Plan.objects.create(marco=lectura_ritmica.plan.marco, trimestre=2, nombre="De otro"), nombre="Lectura"
+    )
+    t = _claves(client, grupo, clave, libros[0])
+    assert _crear(client, grupo, clave, [{"clave": t["a1"], "evaluable": ajeno.pk}]).status_code == 422
+    assert not ClassSession.objects.exists()
+
+
+def test_marcar_y_desmarcar_evaluable_y_cambiar_la_nota(client, grupo, clave, sesion, lectura_ritmica):
+    uno = sesion["elementos"][0]["id"]
+    ruta = f"/grupos/{grupo.pk}/sesiones/{sesion['sesion']}/elementos/{uno}"
+    r = _api(client, "patch", ruta, clave, {"evaluable": lectura_ritmica.pk})
+    assert r.status_code == 200, r.content
+    assert r.json()["elementos"][0]["evaluable"]["id"] == lectura_ritmica.pk
+    # Cambiar solo la nota no toca lo evaluable.
+    r = _api(client, "patch", ruta, clave, {"nota": "Con metrónomo"})
+    assert (r.json()["elementos"][0]["nota"], r.json()["elementos"][0]["evaluable"]["id"]) == ("Con metrónomo", lectura_ritmica.pk)
+    r = _api(client, "patch", ruta, clave, {"evaluable": 0})
+    assert r.json()["elementos"][0]["evaluable"] is None
+    assert _api(client, "patch", ruta, clave, {"evaluable": 999999}).status_code == 422

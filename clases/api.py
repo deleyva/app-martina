@@ -172,6 +172,14 @@ TIPOS_DE_EXTRA = {
 class ElementoIn(Schema):
     clave: str
     nota: str = ""
+    # Id del instrumento de calificación con el que se evalúa en clase (fase 62).
+    evaluable: int | None = None
+
+
+class ElementoCambios(Schema):
+    nota: str | None = None
+    # Id del instrumento; 0 lo deja como no evaluable.
+    evaluable: int | None = None
 
 
 class SesionIn(Schema):
@@ -242,7 +250,7 @@ def _sesion_json(session):
     from django.urls import reverse
 
     elementos = []
-    for i in session.get_items_ordered().select_related("content_type", "source_page"):
+    for i in session.get_items_ordered().select_related("content_type", "source_page", "instrumento__plan"):
         if i.content_object is None:
             continue
         elementos.append({
@@ -256,6 +264,10 @@ def _sesion_json(session):
             "capitulo": i.source_page.title if i.source_page_id else None,
             "peldano": i.peldano,
             "nota": i.notes,
+            "evaluable": (
+                {"id": i.instrumento_id, "nombre": i.instrumento.nombre, "trimestre": i.instrumento.plan.trimestre}
+                if i.instrumento_id else None
+            ),
             "visto": i.visto,
             "tratado": i.tratado,
         })
@@ -298,7 +310,26 @@ def _extra(session, tipo_id, objeto_id):
     return ClassSessionItem.add_to_session(session, objeto, source_page_id=getattr(pagina, "pk", None))
 
 
-def _anadir(session, elementos):
+def _instrumento(group, instrumento_id):
+    """El instrumento, si es de un plan de este grupo. Si no, 422: la nota caería en otro sitio."""
+    from calificaciones import evaluar
+
+    instrumento = evaluar.instrumento_del_grupo(group, instrumento_id)
+    if instrumento is None:
+        raise HttpError(422, f"El instrumento {instrumento_id} no es de un plan de este grupo")
+    return instrumento
+
+
+def _pedidos(group, elementos):
+    """Los elementos pedidos, ya leídos: [(pedido, terna, instrumento)]. Lo mal escrito da 422 antes de crear nada."""
+    pedidos = [ElementoIn(clave=e) if isinstance(e, str) else e for e in elementos]
+    return [
+        (p, _clave(p.clave), _instrumento(group, p.evaluable) if p.evaluable else None)
+        for p in pedidos
+    ]
+
+
+def _anadir(session, leidos):
     """Mete los elementos pedidos y los deja, tras lo que ya hubiera, en el orden pedido.
 
     Devuelve las claves que no entraron, con el porqué.
@@ -307,8 +338,9 @@ def _anadir(session, elementos):
 
     from clases import libros_de_grupo
 
-    pedidos = [ElementoIn(clave=e) if isinstance(e, str) else e for e in elementos]
-    ternas = [_clave(p.clave) for p in pedidos]
+    pedidos = [p for p, _, _ in leidos]
+    ternas = [t for _, t, _ in leidos]
+    instrumentos = [i for _, _, i in leidos]
     antes = libros_de_grupo.ya_en_la_sesion(session)
     previos = list(session.get_items_ordered().values_list("pk", flat=True))
 
@@ -324,16 +356,17 @@ def _anadir(session, elementos):
                     creados[(tipo, objeto)] = item
 
         orden, fuera = [], []
-        for pedido, (_, tipo, objeto) in zip(pedidos, ternas):
+        for pedido, (_, tipo, objeto), instrumento in zip(pedidos, ternas, instrumentos):
             item = creados.get((tipo, objeto))
             if item is None:
                 motivo = "ya estaba en la sesión" if (tipo, objeto) in antes else "no existe o no es de ese libro"
                 fuera.append({"clave": pedido.clave, "motivo": motivo})
             elif item.pk not in orden:
                 orden.append(item.pk)
-                if pedido.nota.strip():
+                if pedido.nota.strip() or instrumento is not None:
                     item.notes = pedido.nota.strip()
-                    item.save(update_fields=["notes"])
+                    item.instrumento = instrumento
+                    item.save(update_fields=["notes", "instrumento"])
         session.reorder_items(previos + orden)
     return fuera
 
@@ -391,13 +424,12 @@ def crear_sesion(request, group_id: int, cuerpo: SesionIn):
     ).first()
     if repetida is not None:
         raise HttpError(409, f"Ya existe esa sesión: {repetida.pk}")
-    # Las claves se leen antes de crear nada: una mal escrita no deja una clase vacía.
-    for e in cuerpo.elementos:
-        _clave(e if isinstance(e, str) else e.clave)
+    # Se lee todo antes de crear nada: una clave mal escrita no deja una clase vacía.
+    leidos = _pedidos(group, cuerpo.elementos)
     session = ClassSession.objects.create(
         teacher=request.user, group=group, date=cuerpo.fecha, title=titulo, notes=cuerpo.notas
     )
-    fuera = _anadir(session, cuerpo.elementos)
+    fuera = _anadir(session, leidos)
     return {**_sesion_json(session), "no_anadidos": fuera}
 
 
@@ -425,8 +457,9 @@ def cambiar_sesion(request, group_id: int, sesion_id: int, cuerpo: SesionCambios
 @router.post("/grupos/{group_id}/sesiones/{sesion_id}/elementos")
 def anadir_a_la_sesion(request, group_id: int, sesion_id: int, cuerpo: ElementosIn):
     """Añade al final, en el orden dado. Lo que ya estaba no se repite."""
-    session = _sesion(request, _grupo(request, group_id), sesion_id, escribir=True)
-    fuera = _anadir(session, cuerpo.elementos)
+    group = _grupo(request, group_id)
+    session = _sesion(request, group, sesion_id, escribir=True)
+    fuera = _anadir(session, _pedidos(group, cuerpo.elementos))
     return {**_sesion_json(session), "no_anadidos": fuera}
 
 
@@ -452,3 +485,38 @@ def quitar_de_la_sesion(request, group_id: int, sesion_id: int, elemento_id: int
         raise HttpError(409, "Ese elemento ya está marcado en clase: quítalo desde la app si de verdad sobra")
     item.delete()
     return _sesion_json(session)
+
+
+@router.patch("/grupos/{group_id}/sesiones/{sesion_id}/elementos/{elemento_id}")
+def cambiar_elemento(request, group_id: int, sesion_id: int, elemento_id: int, cuerpo: ElementoCambios):
+    """La nota del elemento y con qué instrumento se evalúa en clase (`evaluable: 0` lo quita)."""
+    from clases.models import ClassSessionItem
+
+    group = _grupo(request, group_id)
+    session = _sesion(request, group, sesion_id, escribir=True)
+    item = get_object_or_404(ClassSessionItem, pk=elemento_id, session=session)
+    if cuerpo.nota is not None:
+        item.notes = cuerpo.nota.strip()
+    if cuerpo.evaluable is not None:
+        item.instrumento = _instrumento(group, cuerpo.evaluable) if cuerpo.evaluable else None
+    item.save(update_fields=["notes", "instrumento"])
+    return _sesion_json(session)
+
+
+@router.get("/grupos/{group_id}/instrumentos")
+def instrumentos(request, group_id: int, fecha: date | None = None):
+    """Los instrumentos de calificación del grupo, por plan; `actual` marca el trimestre de `fecha`."""
+    from calificaciones import evaluar
+
+    return [
+        {
+            "trimestre": p["trimestre"],
+            "plan": p["plan"].nombre,
+            "actual": p["actual"],
+            "instrumentos": [
+                {"id": i.pk, "nombre": i.nombre, "abreviatura": i.abreviatura} for i in p["instrumentos"]
+            ],
+        }
+        for p in evaluar.instrumentos_del_grupo(_grupo(request, group_id), fecha)
+    ]
+
