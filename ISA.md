@@ -8094,12 +8094,12 @@ La causa es la misma en los tres. Mientras se crea una página, la vista previa 
 - **Las tres del 9-dic** llevan eso mismo en otro orden (artículo del horario): 3-EG-BIL calienta con ukelele sabido y deja lo nuevo para después; 1-G-BIL y 3-FH, a 5ª y 6ª, empiezan tocando y hacen las lecturas en una parada. Sin teoría del libro ni test de oído ese día. El chart de banda de Stand by Me no entra: lleva 6 veces saltado en 3-FH.
 - **Este apunte del ISA queda en un commit local sin push**: sale con el siguiente despliegue.
 
-## Fase 141 — Marcar un elemento como evaluable desde la API (2026-12-08) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE (sin migraciones)
+## Fase 141 — Marcar un elemento como evaluable desde la API (2026-12-08) · DESPLEGADA EL 2026-12-08 (`5b71108`, sin migraciones) Y COMPROBADA EN PRODUCCIÓN; FALTAN LAS CLASES DEL JUEVES Y EL VIERNES
 
 **Goal (literal de Jesús, 2026-12-08):** «sí que necesito meter teoría todos los días primero. Sino, no me dará tiempo a ver el libro que han comprado ni a completar el cuadernillo que han pagado. Por otro lado, quiero que esta semana las lecturas sean evaluables para lectura rítmica del segundo trimestre. en todos los cursos»
 
 **Decisiones:**
-- **Teoría siempre la primera**, en todas las clases y a cualquier hora. Corrige la fase 140, que la había dejado fuera a 5ª y 6ª. Hecho ya en las sesiones 269, 270 y 271 con la API desplegada.
+- ~~Teoría siempre la primera, en todas las clases.~~ **Corregido por Jesús el mismo día:** «en primero de la ESO necesito siempre teoría. No quería decir que fuera al principio, y tampoco que en tercero y cuarto siempre necesite teoría». La regla vive ahora en `~/.claude/skills/_CLASES_IES/Criterios.md`, que es donde se montan las clases.
 - «Evaluable» es `ClassSessionItem.instrumento` (fase 62). La API lo pone al añadir (`evaluable: <id>`) o después (`PATCH …/elementos/{id}`, con `0` para quitarlo), y `GET …/instrumentos` da los del grupo por plan. Un instrumento que no es de un plan del grupo da 422, igual que la pantalla da 404.
 
 ### Claims
@@ -8109,9 +8109,9 @@ La causa es la misma en los tres. Mientras se crea una página, la vista previa 
 - [x] **C986** — Un instrumento de otro grupo da 422 y no crea la clase. **Evidencia:** `test_un_instrumento_de_otro_grupo_da_422_y_no_crea_la_clase`.
 - [x] **C987** — Se marca, se desmarca y se cambia la nota de un elemento sin tocar lo otro. **Evidencia:** `test_marcar_y_desmarcar_evaluable_y_cambiar_la_nota`.
 - [x] **C988** — Las suites no empeoran. **Evidencia:** `pytest clases calificaciones`: 713 passed. La primera pasada dio 1 fallo que no se repitió en dos pasadas más; no llegué a ver cuál era.
-- [ ] **C989** — Desplegado, y las lecturas rítmicas de las clases de esta semana quedan evaluables con «Lectura rítmica» de la 2ª evaluación en los cinco grupos. *Falsador: `GET …/sesiones/{id}` y la ficha en Chrome.*
+- [ ] **C989** — Desplegado, y las lecturas rítmicas de las clases de esta semana quedan evaluables con «Lectura rítmica» de la 2ª evaluación en los cinco grupos. *Falsador: `GET …/sesiones/{id}` y la ficha en Chrome.* **Hecho para el miércoles 9:** las cinco lecturas rítmicas de las sesiones 269 (instrumento 104), 270 (86) y 271 (113), leídas por la API; en Chrome, con la sesión de Jesús, la 270 enseña «✓ evaluable · L. rít.» en la Lectura 8 (captura vista). **Falta:** las sesiones del jueves 10 y el viernes 11 (3-C-BIL = 95, 4-AC-BIL = 122), que aún no existen.
 
-### Bloqueo de C989, visto en producción el 2026-12-08
+### Bloqueo de C989, visto en producción el 2026-12-08 · RESUELTO: Jesús abrió la 2ª evaluación de los cinco grupos esa misma tarde
 
 Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación: el desplegable «evaluable» de sus sesiones solo ofrece «1ª evaluación» (Lectura rítmica = 59, 77 y 68). Hay que abrir antes el plan del 2º trimestre de cada grupo (`calificaciones.plantillas.empezar`, «adoptar» en la pantalla), y eso fija pesos: lo decide Jesús.
 
@@ -8119,3 +8119,9 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 
 - **Anti-A** — No se marca nada con un instrumento de la 1ª evaluación mientras Jesús pida la 2ª.
 - **Anti-B** — Ni push ni despliegue sin que Jesús lo diga.
+
+### Log
+
+- **2026-12-08 — Desplegada** («despliega»). Copia previa de la base, push de `5b71108` (con él salió el apunte del ISA de la fase 140), `just deploy-production` con salida 0, sin migraciones.
+- **Las tres del miércoles, rehechas con la corrección:** en 3-EG-BIL y 3-FH la teoría fuera; en 1-G-BIL, dentro de la parada, después de las lecturas.
+- **Skill `_CLASES_IES`** en `~/.claude/skills/`: herramienta `Tools/Clases.ts` sobre esta API y `Criterios.md` con lo que Jesús quiere en cada clase. Las clases se montan desde ahí.
