@@ -14,6 +14,7 @@ cents.
 """
 
 import random
+import uuid
 
 # (clave, cents, etiqueta). El orden es el de dificultad creciente.
 DISTANCIAS = [
@@ -103,10 +104,13 @@ AL_PRINCIPIO = "inicio"
 
 
 def anadir(ficha, tipo, *valores, despues_de=None):
-    """Añade uno o varios bloques seguidos. No guarda: eso es de `guardar`.
+    """Añade uno o varios bloques seguidos y devuelve sus `id`. No guarda: eso es de `guardar`.
 
     `despues_de` es el `id` del bloque tras el que van, `AL_PRINCIPIO`, o
     `None` para el final. Un `id` que ya no está da `EjercicioNoEncontrado`.
+
+    Los bloques nacen con su `id` (fase 144): Wagtail lo respeta al guardar, y
+    así la API puede decir cuáles son los nuevos.
     """
     datos = _datos(ficha)
     if despues_de is None:
@@ -115,8 +119,39 @@ def anadir(ficha, tipo, *valores, despues_de=None):
         i = 0
     else:
         i = _indice(datos, despues_de) + 1
-    datos[i:i] = [{"type": tipo, "value": valor} for valor in valores]
+    nuevos = [{"type": tipo, "value": valor, "id": str(uuid.uuid4())} for valor in valores]
+    datos[i:i] = nuevos
     ficha.content = datos
+    return [b["id"] for b in nuevos]
+
+
+class OrdenNoValido(ValueError):
+    pass
+
+
+def ordenar(ficha, ids):
+    """Pone los bloques en el orden de `ids`, que tiene que nombrarlos todos una vez.
+
+    Si falta, sobra o se repite alguno, `OrdenNoValido` con el motivo y la
+    ficha no cambia.
+    """
+    datos = _datos(ficha)
+    actuales = [b.get("id") for b in datos]
+    pedidos = list(ids)
+    repetidos = sorted({i for i in pedidos if pedidos.count(i) > 1})
+    faltan = [i for i in actuales if i not in pedidos]
+    sobran = [i for i in pedidos if i not in actuales]
+    if repetidos or faltan or sobran:
+        partes = []
+        if faltan:
+            partes.append("faltan " + ", ".join(faltan))
+        if sobran:
+            partes.append("no están en la ficha " + ", ".join(sobran))
+        if repetidos:
+            partes.append("repetidos " + ", ".join(repetidos))
+        raise OrdenNoValido("El orden tiene que nombrar cada bloque una vez: " + "; ".join(partes) + ".")
+    por_id = {b["id"]: b for b in datos}
+    ficha.content = [por_id[i] for i in pedidos]
 
 
 def reemplazar(ficha, bloque_id, valor):
@@ -173,6 +208,33 @@ def guardar(ficha, user):
     if publicada:
         revision.publish(user=user)
     return publicada
+
+
+def crear_ficha(libro, titulo, user):
+    """Una ficha vacía, hija de `libro`, con un slug libre entre sus hermanas.
+
+    Devuelve `(ficha, publicada)`: se publica si `user` puede publicar en el
+    libro; si no, nace como borrador. Los permisos los mira quien llama.
+    """
+    from django.utils.text import slugify
+
+    from musica.models import DictadoPage
+
+    titulo = (titulo or "").strip()[:255]
+    if not titulo:
+        raise ValueError("Falta el título.")
+    base = slugify(titulo)[:70] or "ficha"
+    slug, n = base, 2
+    hermanas = set(libro.get_children().values_list("slug", flat=True))
+    while slug in hermanas:
+        slug, n = f"{base}-{n}", n + 1
+    ficha = DictadoPage(title=titulo, slug=slug, owner=user)
+    libro.add_child(instance=ficha)
+    revision = ficha.save_revision(user=user, log_action=True)
+    publicada = libro.permissions_for_user(user).can_publish_subpage()
+    if publicada:
+        revision.publish(user=user)
+    return ficha, publicada
 
 
 def ficha_para_editar(ficha):

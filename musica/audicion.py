@@ -13,7 +13,6 @@ import re
 
 from django.http import HttpResponseBadRequest, HttpResponseForbidden, HttpResponseNotFound
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
 from musica.models import DictadoPage, LibroPage
@@ -68,21 +67,11 @@ def crear_ficha(request, libro_id):
     if not (request.user.is_authenticated and permisos.can_add_subpage()):
         return HttpResponseForbidden("No puedes añadir fichas a este libro.")
 
-    titulo = (request.POST.get("titulo") or "").strip()[:255]
-    if not titulo:
-        return HttpResponseBadRequest("Falta el título.")
-
-    base = slugify(titulo)[:70] or "ficha"
-    slug, n = base, 2
-    hermanas = set(libro.get_children().values_list("slug", flat=True))
-    while slug in hermanas:
-        slug, n = f"{base}-{n}", n + 1
-
-    ficha = DictadoPage(title=titulo, slug=slug, owner=request.user)
-    libro.add_child(instance=ficha)
-    revision = ficha.save_revision(user=request.user, log_action=True)
-    if permisos.can_publish_subpage():
-        revision.publish(user=request.user)
+    try:
+        ficha, publicada = audicion.crear_ficha(libro, request.POST.get("titulo"), request.user)
+    except ValueError as e:
+        return HttpResponseBadRequest(str(e))
+    if publicada:
         return redirect(ficha.get_url(request))
     # Sin permiso de publicar, la ficha nace como borrador y solo se ve en el
     # administrador.

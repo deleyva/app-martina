@@ -21,6 +21,7 @@ from evaluations.api import router as evaluations_router
 from api_keys.api import router as api_keys_router
 from cms.api import router as cms_router
 from musica.api import router as recortes_router
+from musica.api_fichas import router as fichas_router
 from incidencias.api import router as incidencias_router
 from clases.api import router as clases_router
 from calificaciones.api import router as calificaciones_router
@@ -30,6 +31,7 @@ api.add_router("/evaluations/", evaluations_router)
 api.add_router("/keys/", api_keys_router)
 api.add_router("/cms/", cms_router)
 api.add_router("/recortes/", recortes_router)
+api.add_router("/fichas/", fichas_router)
 api.add_router("/incidencias/", incidencias_router)
 api.add_router("/clases/", clases_router)
 api.add_router("/calificaciones/", calificaciones_router)

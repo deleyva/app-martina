@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from ninja.security import APIKeyHeader
 from django.utils import timezone
 from .models import APIKey
@@ -33,5 +34,7 @@ class DatabaseApiKey(APIKeyHeader):
             request.user = api_key.user
             
             return api_key.user
-        except (APIKey.DoesNotExist, ValueError):
+        except (APIKey.DoesNotExist, ValueError, ValidationError):
+            # `key` es un UUIDField: una clave con otra forma no es un 500, es
+            # una clave que no vale (401). Visto en la fase 144.
             return None

@@ -8215,3 +8215,48 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-09 — Datos de prueba de la ficha 1075, en local, deshechos.** Borrados el texto y el rasgueo de prueba, y el primer texto vuelve a decir lo mismo; ahora está guardado como texto enriquecido (`<p>…</p><p>…</p>`) en vez de llano, y se pinta igual.
 - **Al desplegar** salen la 0021 y la 0022, las dos solo de definición (sin datos que migrar), y el paquete del editor, que solo se descarga en las fichas para quien edita.
 - **2026-12-09 — Desplegada, con «despliega» de Jesús** (y con ella la 142). Antes, la etapa de JS del Dockerfile de producción (`node:18`, `npm install` y `npm run build`) construida en local con el lock nuevo: salida 0 y `editor_texto.js` de 388,8 KB. Push de `7df2b38..56ffabe` y `just deploy-production`: salida 0, los seis contenedores arriba, `Applying musica.0021_fase_142... OK` y `Applying musica.0022_fase_143... OK`. En el Chrome de Jesús, en `apps.`, la ficha «1 · Un acorde: Do»: 5 «+» para 4 ejercicios, un panel escondido con los 8 formularios, ningún `.fa-editor`, `editor_texto.js` servido con 200 (124 KB comprimido) y montado; un «+» real abrió el panel en su hueco, y en el editor `# ` dio `h2` y `- ` una lista (captura vista). No se guardó nada: el editor se vació, el panel se cerró y el servidor sigue dando 4 bloques.
+
+## Fase 144 — Las fichas, también por API (2026-12-09) · COMMIT LOCAL, SIN DESPLEGAR (sin migración)
+
+**Goal (literal de Jesús, 2026-12-09, tras desplegar la 143):** «¿Tienen todas estas cosas endopoints API? Los quiero también»
+
+**Contexto.** No los tenían: la API (`/api/`, Django Ninja, clave en `X-API-Key`) cubre clases, recortes, artículos y libros de estudio, pero una ficha solo se edita desde su página, con las vistas HTMX de `musica/audicion.py`. «Todas estas cosas» = lo que se hace en una ficha desde la página: crearla en un libro, leer sus bloques, añadir cualquiera de los ocho tipos en un hueco, editarlo, borrarlo, ordenar, poner o quitar el audio de un dictado y regenerar un test.
+
+**Decisiones:**
+- Un router nuevo, `/api/fichas/`, con la misma clave y el mismo permiso que la página: lo que el dueño de la clave puede editar en Wagtail. Cada escritura guarda una revisión y la publica si puede publicar, como un clic (sin modo borrador; sigue fuera de alcance).
+- **Lo que se lee es lo que se escribe:** un bloque es `{id, tipo, numero, valor}`, y para añadir o editar se manda `{tipo, valor}` con la misma forma de `valor`. Editar es parcial: lo que no se manda se queda como estaba.
+- **La validación es la de la página:** `valor` pasa por los mismos analizadores que los formularios (`valor_de_patron`, `valor_de_partitura`, `_valor_dictado`, `texto_de_ficha.para_guardar`), y antes por una lista de campos por tipo: un campo que no existe o de otro tipo da 400 con el motivo, no un 500.
+- Las imágenes van por id: se suben antes con `/api/cms/upload-image`. El audio de un dictado sí se sube aquí (multipart), por el mismo camino que la grabadora.
+- Al añadir, los bloques nuevos nacen con su `id`, y la respuesta lo devuelve: quien llama puede encadenar el siguiente detrás.
+- Crear una ficha pasa a `audicion.crear_ficha` (servicio), que usan la vista y la API: el mismo slug libre y la misma publicación.
+- **Arreglo de paso en `api_keys/auth.py`:** una clave con forma que no es de UUID daba 500 en TODAS las APIs (`ValidationError` del `UUIDField` sin capturar). Ahora da 401. Lo destapó el test de C1031.
+- El filtro del texto (el de Wagtail, el mismo de la página) quita la etiqueta `<script>` pero deja su contenido como texto escapado e inerte. Los tests comparan con `para_guardar`, no con un valor escrito a mano.
+
+### Claims
+
+- [x] **C1031** — `GET /api/fichas/{id}` devuelve la ficha (la última versión, borrador incluido) con sus bloques en orden: id, tipo, número de ejercicio (`null` en textos e imágenes) y valor. Sin permiso de edición, 403; sin clave, 401. *Falsador: pytest.* **Cerrado:** `test_leer_da_los_bloques_en_orden_con_su_numero`, `test_leer_da_el_borrador_si_hay_cambios_sin_publicar`, `test_sin_clave_401_y_sin_permiso_403` y `test_las_fichas_de_un_libro`; sin la comprobación de permiso (M4) falla 1.
+- [x] **C1032** — `POST /api/fichas/libros/{libro}/fichas` crea una ficha con título en ese libro, con slug único entre sus hermanas, y la publica si se puede. *Falsador: pytest.* **Cerrado:** `test_crear_una_ficha_en_un_libro` (dos con el mismo título, slugs distintos; título vacío 400; alumna 403).
+- [x] **C1033** — `POST /api/fichas/{id}/bloques` añade cualquiera de los ocho tipos en el hueco que dice `despues_de` (`inicio`, el id de un bloque, o nada = al final), con la misma validación que la página, y devuelve los ids nuevos. Un error de validación da 400 con el mismo motivo que ve la página y no guarda nada. *Falsador: pytest por tipo, y un hueco que no existe da 404.* **Cerrado:** `test_anadir_cada_tipo_con_la_validacion_de_la_pagina` (los ocho, con `nuevos` de cada uno; dos tests audiométricos de golpe) y `test_anadir_en_su_hueco_sin_tocar_los_demas` (`inicio`, un id, sin campo, y 404 con un hueco que no está); con el hueco sin contar (M2) falla 1.
+- [x] **C1034** — `PATCH /api/fichas/{id}/bloques/{bloque}` cambia solo lo que se manda; `DELETE` lo quita; `PUT /api/fichas/{id}/orden` reordena con una permutación exacta de los ids (si sobra o falta alguno, 400 y nada cambia). *Falsador: pytest.* **Cerrado:** `test_editar_solo_cambia_lo_que_se_manda` (con el valor anterior sin mezclar, M3, falla 1) y `test_borrar_y_ordenar` (con el orden sin comprobar, M6, falla 1).
+- [x] **C1035** — El audio de un dictado se sube y se quita por API, y un test audiométrico se regenera; en un bloque de otro tipo, 400 en vez de estropearlo. *Falsador: pytest.* **Cerrado:** `test_audio_de_un_dictado_y_regenerar_un_test`: el audio sube por multipart, editar el dictado no se lo quita, se quita, y en un texto da 400; regenerar cambia los pares y no la distancia, y en un texto da 400. Sin comprobar el tipo (M5) falla 1.
+- [x] **C1036** — Un campo desconocido, un tipo de dato equivocado o una imagen que no existe dan 400 con un motivo legible, nunca un 500. *Falsador: pytest.* **Cerrado:** `test_lo_que_no_vale_da_400_con_el_motivo_y_no_guarda`: doce casos (progresión «I V7», campo mal escrito, número como texto, `true` como número, imagen que no existe, texto vacío, distancia que no hay, instrumento que no hay, tipo que no hay…), todos 400 con su motivo, sin bloques nuevos ni revisiones. Sin la lista de campos (M1) fallan 2.
+- [x] **C1037** — Una ficha antigua (bloques sueltos de audio y respuesta) se lee pero no se escribe por API: 409. *Falsador: pytest.* **Cerrado:** `test_una_ficha_antigua_se_lee_pero_no_se_escribe`; sin la comprobación (M7) falla 1.
+- [x] **C1038** — Lo hecho por API se ve en la página: en local, un texto y un rasgueo añadidos con `curl` salen en la ficha, en su sitio y con su formato. *Falsador: Chrome en local, captura vista.* **Cerrado contra el servidor local de verdad**, con una clave temporal creada para la prueba y borrada después (nunca impresa). En la ficha 1075: un texto puesto tras el primer texto y un rasgueo tras el ejercicio 1, los dos 201 en 3-4 s, con su id en `nuevos` y publicados. En Chrome: el texto con `h2`, negrita y lista numerada en su sitio, y el rasgueo como ejercicio 2 con I – IV – V – I, los diagramas de C, F y G y negra = 84; capturas vistas. Quitados después con `DELETE` (200): la ficha vuelve a sus 8 bloques.
+- [x] **C1039** — Las suites no empeoran. *Falsador: `pytest musica clases my_library`.* **Cerrado:** `pytest musica clases my_library api_keys`, 940 passed (los 928 de la 143 y los 12 nuevos).
+
+### Anti-claims
+
+- **Anti-A** — Las vistas HTMX de la página no cambian de comportamiento: sus tests siguen pasando sin tocarlos. **Se cumple:** ningún test existente se ha tocado, y pasan todos (C1039). La vista de crear ficha llama ahora al servicio, con el mismo resultado.
+- **Anti-B** — Ni push ni despliegue sin que Jesús lo diga. **Se cumple:** commit local.
+
+### Out of Scope
+
+- Borrar una ficha entera por API: se hace en el administrador.
+- El modo borrador, igual que en la 143.
+- Escribir el texto en Markdown: la API recibe el HTML del editor (o texto llano).
+
+### Log
+
+- **2026-12-09 — Hecho y probado; commit local, sin push ni despliegue.** Sin migración: no cambia ningún modelo. Tests nuevos 12/12, y cada uno en rojo con su mutación (M1-M7, script en el scratchpad que restaura y comprueba cada fichero); suites 940 passed.
+- **2026-12-09 — Lo que destaparon los tests:** el 500 de las claves mal formadas (arreglado en `api_keys/auth.py`, ver Decisiones), y dos errores míos en los tests, no en la API: «i iv» en do mayor lo rechaza la propia página (pide «I»), y el contenido de un `<script>` queda como texto.
+- **Documentado** en la fila de app-martina de `LIFEOS/USER/Projects.md`, para que una sesión nueva sepa que existe. Al desplegar, quitar allí el «SIN DESPLEGAR».
