@@ -1,0 +1,10 @@
+{% comment %}
+Un hueco de la ficha con su «+» (fase 143): antes del primer bloque, entre cada
+dos y tras el último. `despues_de` es `inicio` o el `id` del bloque de antes. El
+panel de añadir va detrás del hueco que diga `panel.en`; el «+» de los demás lo
+trae (JS de `ficha.html`).
+{% endcomment %}
+<div class="fa-hueco" data-despues-de="{{ despues_de }}">
+    <button type="button" class="fa-mas" title="Añadir aquí" aria-label="Añadir un bloque aquí" aria-controls="fa-insertar-{{ ficha.pk }}" aria-expanded="{% if panel.abierto and panel.en == despues_de %}true{% else %}false{% endif %}">＋</button>
+</div>
+{% if panel.en == despues_de %}{% include "musica/partials/insertar_en_ficha.html" %}{% endif %}

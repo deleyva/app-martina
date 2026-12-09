@@ -135,14 +135,15 @@ class AcompanamientoTest(TestCase):
         r = self.client.post(reverse("musica:editar_texto", args=[ficha.pk, texto_id]), {"texto": "Otro texto"})
         self.assertEqual(r.status_code, 302)
         ficha = DictadoPage.objects.get(pk=ficha.pk)
-        self.assertEqual(ficha.content[0].value["texto"], "Otro texto")
+        # Desde la fase 143 se guarda con formato: el texto llano llega en párrafos.
+        self.assertEqual(ficha.content[0].value["texto"].source, "<p>Otro texto</p>")
         self.assertEqual(ficha.content[0].id, texto_id)
 
         # Vacío no se guarda, y con HTMX vuelve la ficha con el motivo.
         r = self.client.post(reverse("musica:editar_texto", args=[ficha.pk, texto_id]), {"texto": "  "}, HTTP_HX_REQUEST="true")
         self.assertEqual(r.status_code, 200)
         self.assertIn("El texto está vacío.", r.content.decode())
-        self.assertEqual(DictadoPage.objects.get(pk=ficha.pk).content[0].value["texto"], "Otro texto")
+        self.assertEqual(DictadoPage.objects.get(pk=ficha.pk).content[0].value["texto"].source, "<p>Otro texto</p>")
 
         # Editar como texto lo que es un ejercicio da 404 y no toca nada.
         rasgueo_id = ficha.content[1].id
@@ -188,7 +189,7 @@ class AcompanamientoTest(TestCase):
         self.assertEqual(self.client.post(reverse("musica:anadir_texto", args=[ficha.pk]), {"texto": "x"}).status_code, 403)
         self.assertEqual(self.client.post(reverse("musica:editar_texto", args=[ficha.pk, texto_id]), {"texto": "x"}).status_code, 403)
         self.assertEqual(self.client.post(reverse("musica:anadir_imagen", args=[ficha.pk]), {"imagen": _png()}).status_code, 403)
-        self.assertEqual(DictadoPage.objects.get(pk=ficha.pk).content[0].value["texto"], "Original")
+        self.assertEqual(DictadoPage.objects.get(pk=ficha.pk).content[0].value["texto"].source, "Original")
 
     # --- C1019 (HTML) ---
 

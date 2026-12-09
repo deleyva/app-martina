@@ -98,10 +98,24 @@ def _indice(datos, bloque_id):
     raise EjercicioNoEncontrado(bloque_id)
 
 
-def anadir(ficha, tipo, valor):
-    """Añade un ejercicio al final. No guarda: eso es de `guardar`."""
+# Fase 143: el «+» de la ficha manda dónde va el bloque nuevo.
+AL_PRINCIPIO = "inicio"
+
+
+def anadir(ficha, tipo, *valores, despues_de=None):
+    """Añade uno o varios bloques seguidos. No guarda: eso es de `guardar`.
+
+    `despues_de` es el `id` del bloque tras el que van, `AL_PRINCIPIO`, o
+    `None` para el final. Un `id` que ya no está da `EjercicioNoEncontrado`.
+    """
     datos = _datos(ficha)
-    datos.append({"type": tipo, "value": valor})
+    if despues_de is None:
+        i = len(datos)
+    elif despues_de == AL_PRINCIPIO:
+        i = 0
+    else:
+        i = _indice(datos, despues_de) + 1
+    datos[i:i] = [{"type": tipo, "value": valor} for valor in valores]
     ficha.content = datos
 
 

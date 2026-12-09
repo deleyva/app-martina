@@ -230,3 +230,65 @@ def nombre_de_partitura(valor):
     from musica.services import partituras
 
     return partituras.NOMBRES.get(valor.get("instrumento"), partituras.NOMBRES[partituras.UKELELE])
+
+
+# --- Fase 143: el texto con formato y el «+» entre bloques --------------------
+
+
+@register.filter
+def texto_de_ficha(valor):
+    """El texto de un bloque `texto`, con su formato (o en párrafos si es llano)."""
+    from musica.services import texto_de_ficha
+
+    return texto_de_ficha.para_pintar(valor)
+
+
+@register.filter
+def texto_para_editor(valor):
+    """El HTML con el que se abre el editor de un bloque `texto`."""
+    from musica.services import texto_de_ficha
+
+    return texto_de_ficha.para_editor(valor)
+
+
+# Los tipos del menú del «+», en el orden en que salen, y el `donde` con el que
+# vuelve cada formulario si no se guarda (`_no_guardado` en `musica/audicion.py`).
+# Los tres últimos no tienen aviso: si fallan, responden 400.
+TIPOS_DEL_PANEL = (
+    ("texto", "Texto", "nuevo-texto"),
+    ("imagen", "Imagen", "nueva-imagen"),
+    ("partitura", "Partitura", "nueva-partitura"),
+    ("patron_rasgueo", "Rasgueo de ukelele", "nuevo-rasgueo"),
+    ("patron_piano", "Patrón de piano", "nuevo"),
+    ("dictado_abc", "Dictado en ABC", None),
+    ("dictado_imagen", "Dictado con imagen", None),
+    ("audiometrico", "Test audiométrico", None),
+)
+
+
+@register.simple_tag
+def tipos_del_panel():
+    """[(tipo, nombre)] del menú del «+»."""
+    return [(tipo, nombre) for tipo, nombre, _ in TIPOS_DEL_PANEL]
+
+
+@register.simple_tag
+def panel_de_insertar(lista, no_guardado=None):
+    """Dónde va el panel de añadir de la ficha y cómo (fase 143).
+
+    `{"en": hueco, "tipo": tipo abierto o "", "abierto": bool}`. El hueco es
+    `inicio` o el `id` del bloque de antes. Si añadir falló, el panel vuelve al
+    hueco desde el que se mandó, abierto, con su tipo y su aviso. Si no, espera
+    cerrado tras el último bloque, o abierto si la ficha está vacía.
+    """
+    from musica.services.audicion import AL_PRINCIPIO
+
+    ids = [b.id for b, _ in lista]
+    final = ids[-1] if ids else AL_PRINCIPIO
+    donde = (no_guardado or {}).get("donde")
+    tipo = next((t for t, _, d in TIPOS_DEL_PANEL if d and d == donde), "")
+    if tipo:
+        pedido = (no_guardado.get("intento") or {}).get("despues_de") or final
+        en = pedido if pedido == AL_PRINCIPIO or pedido in ids else final
+        return {"en": en, "tipo": tipo, "abierto": True}
+    return {"en": final, "tipo": "", "abierto": not ids}

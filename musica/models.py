@@ -342,14 +342,22 @@ class PatronRasgueoBlock(StructBlock):
         label = "Rasgueo de ukelele"
 
 
+# Fase 143: lo que deja poner el editor de la ficha (Tiptap) y lo mismo que
+# ofrece Draftail en el admin. «Encabezado 1» es `h2` y «Encabezado 2», `h3`:
+# el `h1` es el título de la página. El filtro de lo que llega del navegador
+# está en `musica/services/texto_de_ficha.py`.
+FORMATO_DE_TEXTO = ("h2", "h3", "bold", "italic", "ol", "ul", "link")
+
+
 class TextoDeFichaBlock(StructBlock):
     """Un texto que acompaña a los ejercicios de una ficha (fase 142).
 
-    Texto llano: se escribe en un `<textarea>` desde la propia ficha, y la
-    plantilla le pone los párrafos y los enlaces. No es un ejercicio.
+    Con formato desde la fase 143: texto enriquecido de Wagtail, que se escribe
+    en la propia ficha con el editor. Los de la fase 142 eran llanos y se siguen
+    pintando como párrafos. No es un ejercicio.
     """
 
-    texto = TextBlock()
+    texto = RichTextBlock(features=list(FORMATO_DE_TEXTO))
 
     class Meta:
         icon = "doc-full"

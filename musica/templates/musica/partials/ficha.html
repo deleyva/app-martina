@@ -6,6 +6,8 @@ el MISMO parcial en la página de la ficha (`modo="pagina"`),
 en el proyector de una sesión y en el visor de estudio (`modo="clase"`).
 
 `puede_editar` solo enciende el editor en la página: en clase no se edita.
+Desde la fase 143 se añade con el «+» de cada hueco (`hueco_de_ficha.html`),
+que lleva allí el panel de añadir (`insertar_en_ficha.html`).
 
 `solo` (fase 112) es el `id` de bloque de UN ejercicio: con él se pinta ese
 y ninguno más, que es lo que proyecta un elemento `EjercicioDeFicha`. La raíz
@@ -21,185 +23,14 @@ plantilla de siempre.
      data-procesador-midi="{% static 'vendor/spessasynth/spessasynth_processor.min.js' %}"
      data-banco-midi="{% static 'vendor/musescore/MuseScore_General_fichas.sf3' %}">
 
-    {% if puede_editar and modo != "clase" and not solo %}
-    <div class="fa-editor">
-        <form class="fa-anadir"
-              method="post"
-              action="{% url 'musica:anadir_audiometrico' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_audiometrico' ficha.pk %}"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Test audiométrico</span>
-            <label>Distancia
-                <select name="distancia" class="select select-bordered select-sm">
-                    {% distancias_audicion as distancias %}
-                    {% for clave, etiqueta in distancias %}
-                    <option value="{{ clave }}">{{ etiqueta }}</option>
-                    {% endfor %}
-                </select>
-            </label>
-            <label>Tests
-                <input type="number" name="cuantos" value="1" min="1" max="10" class="input input-bordered input-sm fa-cuantos">
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm">Generar</button>
-        </form>
-        <form class="fa-anadir"
-              method="post"
-              action="{% url 'musica:anadir_dictado' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_dictado' ficha.pk %}"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Dictado en ABC</span>
-            <label>Tipo
-                <select name="tipo" class="select select-bordered select-sm">
-                    <option value="melodico">Melódico</option>
-                    <option value="ritmico">Rítmico (en do)</option>
-                </select>
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm">Añadir con plantilla</button>
-        </form>
-        <form class="fa-anadir"
-              method="post" enctype="multipart/form-data"
-              action="{% url 'musica:anadir_dictado_imagen' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_dictado_imagen' ficha.pk %}"
-              hx-encoding="multipart/form-data"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Dictado con imagen</span>
-            <label>Respuesta <input type="file" name="imagen" accept="image/*" class="file-input file-input-bordered file-input-sm"></label>
-            <label>Título <input type="text" name="titulo" maxlength="120" class="input input-bordered input-sm"></label>
-            <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
-        </form>
-        <form class="fa-anadir"
-              method="post"
-              action="{% url 'musica:anadir_patron' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_patron' ficha.pk %}"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Patrón de piano</span>
-            <label>Progresión
-                <input type="text" name="progresion" maxlength="120" spellcheck="false" autocapitalize="off" autocomplete="off"
-                       value="{% if no_guardado.donde == 'nuevo' %}{{ no_guardado.intento.progresion }}{% else %}I V V I{% endif %}"
-                       title="Un acorde por compás, en grados: I V IV I o 1 5 4 1. El tipo de cada acorde lo pone la tonalidad"
-                       class="input input-bordered input-sm fa-pp-progresion">
-            </label>
-            <label>Patrón
-                <select name="patron" class="select select-bordered select-sm">
-                    {% patrones_de_piano as patrones %}
-                    {% for clave, nombre in patrones %}
-                    <option value="{{ clave }}" {% if no_guardado.intento.patron == clave %}selected{% endif %}>{{ nombre }}</option>
-                    {% endfor %}
-                </select>
-            </label>
-            <label>Tonalidad
-                <select name="tonalidad" class="select select-bordered select-sm">
-                    {% tonalidades_de_piano_por_modo as grupos %}
-                    {% for grupo, las_del_grupo in grupos %}
-                    <optgroup label="{{ grupo }}">
-                        {% for clave, nombre in las_del_grupo %}
-                        <option value="{{ clave }}" {% if no_guardado.intento.tonalidad == clave %}selected{% endif %}>{{ nombre }}</option>
-                        {% endfor %}
-                    </optgroup>
-                    {% endfor %}
-                </select>
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
-            {% if no_guardado.donde == "nuevo" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
-        </form>
-        <form class="fa-anadir"
-              method="post"
-              action="{% url 'musica:anadir_rasgueo' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_rasgueo' ficha.pk %}"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Rasgueo de ukelele</span>
-            <label>Progresión
-                <input type="text" name="progresion" maxlength="120" spellcheck="false" autocapitalize="off" autocomplete="off"
-                       value="{% if no_guardado.donde == 'nuevo-rasgueo' %}{{ no_guardado.intento.progresion }}{% else %}I IV I V{% endif %}"
-                       title="Un acorde por compás, en grados: I IV I V o 1 4 1 5. El tipo de cada acorde lo pone la tonalidad"
-                       class="input input-bordered input-sm fa-pp-progresion">
-            </label>
-            <label>Rasgueo
-                <select name="patron" class="select select-bordered select-sm">
-                    {% patrones_de_rasgueo as rasgueos %}
-                    {% for clave, nombre in rasgueos %}
-                    <option value="{{ clave }}" {% if no_guardado.donde == "nuevo-rasgueo" and no_guardado.intento.patron == clave %}selected{% endif %}>{{ nombre }}</option>
-                    {% endfor %}
-                </select>
-            </label>
-            <label>Tonalidad
-                <select name="tonalidad" class="select select-bordered select-sm">
-                    {% tonalidades_de_piano_por_modo as grupos %}
-                    {% for grupo, las_del_grupo in grupos %}
-                    <optgroup label="{{ grupo }}">
-                        {% for clave, nombre in las_del_grupo %}
-                        <option value="{{ clave }}" {% if no_guardado.donde == "nuevo-rasgueo" and no_guardado.intento.tonalidad == clave %}selected{% endif %}>{{ nombre }}</option>
-                        {% endfor %}
-                    </optgroup>
-                    {% endfor %}
-                </select>
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
-            {% if no_guardado.donde == "nuevo-rasgueo" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
-        </form>
-        <form class="fa-anadir"
-              method="post"
-              action="{% url 'musica:anadir_partitura' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_partitura' ficha.pk %}"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Partitura</span>
-            <label>Para
-                <select name="instrumento" class="select select-bordered select-sm">
-                    <option value="ukelele">Ukelele (pentagrama y tablatura)</option>
-                    <option value="piano">Piano (dos pentagramas)</option>
-                </select>
-            </label>
-            <label>Título <input type="text" name="titulo" maxlength="120" placeholder="El riff de…" class="input input-bordered input-sm"></label>
-            <button type="submit" class="btn btn-primary btn-sm" title="Nace con un ejemplo; las notas se escriben después, en «Editar la partitura»">Añadir</button>
-            {% if no_guardado.donde == "nueva-partitura" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
-        </form>
-        {% comment %}Fase 142: lo que acompaña a los ejercicios. No lleva número ni va a clase.{% endcomment %}
-        <form class="fa-anadir"
-              method="post"
-              action="{% url 'musica:anadir_texto' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_texto' ficha.pk %}"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Texto</span>
-            <textarea name="texto" rows="2" maxlength="5000" required placeholder="Se pone al final; luego se sube con ↑" class="textarea textarea-bordered textarea-sm fa-texto-nuevo">{% if no_guardado.donde == "nuevo-texto" %}{{ no_guardado.intento.texto }}{% endif %}</textarea>
-            <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
-            {% if no_guardado.donde == "nuevo-texto" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
-        </form>
-        <form class="fa-anadir"
-              method="post" enctype="multipart/form-data"
-              action="{% url 'musica:anadir_imagen' ficha.pk %}"
-              hx-post="{% url 'musica:anadir_imagen' ficha.pk %}"
-              hx-encoding="multipart/form-data"
-              hx-target="#ficha-{{ ficha.pk }}"
-              hx-swap="outerHTML">
-            {% csrf_token %}
-            <span class="fa-editor-titulo">＋ Imagen</span>
-            <label>Imagen <input type="file" name="imagen" accept="image/*" required class="file-input file-input-bordered file-input-sm"></label>
-            <label>Pie <input type="text" name="pie" maxlength="200" class="input input-bordered input-sm"></label>
-            <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
-            {% if no_guardado.donde == "nueva-imagen" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
-        </form>
-    </div>
-    {% endif %}
+    {% if puede_editar and modo != "clase" and not solo %}{% panel_de_insertar lista no_guardado as panel %}{% endif %}
 
     {% if ficha.es_antigua %}
     {% comment %}Los audios de las fichas antiguas se pintan con WaveSurfer.{% endcomment %}
     <script src="https://unpkg.com/wavesurfer.js@7"></script>
     {% endif %}
     {% if solo %}<p class="fa-de-la-ficha">{{ ficha.title }}</p>{% endif %}
+    {% if panel %}{% include "musica/partials/hueco_de_ficha.html" with despues_de="inicio" %}{% endif %}
     {% for bloque, numero in lista %}
         {% if numero %}
         <section class="fa-ejercicio" id="ej-{{ bloque.id }}">
@@ -257,6 +88,7 @@ plantilla de siempre.
         {% else %}
             {% include_block bloque %}
         {% endif %}
+        {% if panel %}{% include "musica/partials/hueco_de_ficha.html" with despues_de=bloque.id %}{% endif %}
     {% empty %}
         {% if solo %}
         <p class="fa-vacia">Este ejercicio ya no está en la ficha «{{ ficha.title }}»: se borró después de meterlo en la clase.</p>
@@ -267,7 +99,26 @@ plantilla de siempre.
 
 <style>
 .fa-ficha { display: flex; flex-direction: column; gap: 1.25rem; }
-.fa-editor { border: 1px dashed currentColor; border-radius: .75rem; padding: .75rem 1rem; opacity: .9; }
+/* Fase 143: el «+» de cada hueco y el panel de añadir que trae. */
+.fa-hueco { position: relative; display: flex; justify-content: center; margin: -.7rem 0; }
+.fa-hueco::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed rgba(127,127,127,.3); }
+.fa-mas { position: relative; width: 1.9rem; height: 1.9rem; border-radius: 999px; border: 1px solid rgba(127,127,127,.55); background: var(--color-base-100, #fff); color: inherit; font-weight: 700; line-height: 1; cursor: pointer; opacity: .55; }
+.fa-mas:hover, .fa-mas:focus-visible, .fa-mas[aria-expanded="true"] { opacity: 1; border-color: #2563eb; color: #2563eb; }
+.fa-insertar { border: 1px dashed currentColor; border-radius: .75rem; padding: .75rem 1rem; display: flex; flex-direction: column; gap: .75rem; }
+.fa-insertar-cabecera { display: flex; align-items: center; justify-content: space-between; }
+.fa-menu-bloques { display: flex; flex-wrap: wrap; gap: .4rem; }
+.fa-tipo input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.fa-tipo:has(input:checked) { background: #2563eb; border-color: #2563eb; color: #fff; }
+.fa-tipo:has(input:focus-visible) { outline: 2px solid #2563eb; outline-offset: 2px; }
+.fa-insertar .fa-anadir { display: none; }
+.fa-insertar:has(input[value="texto"]:checked) .fa-anadir[data-tipo="texto"],
+.fa-insertar:has(input[value="imagen"]:checked) .fa-anadir[data-tipo="imagen"],
+.fa-insertar:has(input[value="partitura"]:checked) .fa-anadir[data-tipo="partitura"],
+.fa-insertar:has(input[value="patron_rasgueo"]:checked) .fa-anadir[data-tipo="patron_rasgueo"],
+.fa-insertar:has(input[value="patron_piano"]:checked) .fa-anadir[data-tipo="patron_piano"],
+.fa-insertar:has(input[value="dictado_abc"]:checked) .fa-anadir[data-tipo="dictado_abc"],
+.fa-insertar:has(input[value="dictado_imagen"]:checked) .fa-anadir[data-tipo="dictado_imagen"],
+.fa-insertar:has(input[value="audiometrico"]:checked) .fa-anadir[data-tipo="audiometrico"] { display: flex; }
 .fa-anadir { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .fa-anadir label { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
 .fa-editor-titulo { font-weight: 700; }
@@ -279,6 +130,27 @@ plantilla de siempre.
 .fa-texto p { margin: 0 0 .6rem; line-height: 1.55; }
 .fa-texto p:last-child { margin-bottom: 0; }
 .fa-texto a { text-decoration: underline; }
+/* Fase 143: el formato del texto, también dentro del editor. */
+.fa-texto h2 { font-size: 1.35rem; font-weight: 700; line-height: 1.25; margin: 1rem 0 .5rem; }
+.fa-texto h3 { font-size: 1.12rem; font-weight: 700; line-height: 1.3; margin: .85rem 0 .4rem; }
+.fa-texto > :first-child, .fa-texto .ProseMirror > :first-child { margin-top: 0; }
+.fa-texto ul { list-style: disc; padding-left: 1.5rem; margin: 0 0 .6rem; }
+.fa-texto ol { list-style: decimal; padding-left: 1.5rem; margin: 0 0 .6rem; }
+.fa-texto li { margin: .15rem 0; line-height: 1.5; }
+.fa-texto li > p { margin: 0; }
+.fa-texto li > ul, .fa-texto li > ol { margin: .15rem 0 0; }
+.fa-texto strong, .fa-texto b { font-weight: 700; }
+.fa-texto em, .fa-texto i { font-style: italic; }
+.fa-editor-texto { flex: 1 1 100%; display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+.fa-et-barra { display: flex; flex-wrap: wrap; gap: .25rem; }
+.fa-et-barra .btn[aria-pressed="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.fa-et-enlace { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.fa-et-enlace[hidden] { display: none; }
+.fa-et-enlace input { flex: 1 1 14rem; min-width: 0; }
+.fa-et-lienzo { border: 1px solid rgba(127,127,127,.5); border-radius: .5rem; padding: .5rem .75rem; min-height: 6rem; }
+.fa-et-lienzo:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
+.fa-et-lienzo .ProseMirror { outline: none; min-height: 5rem; white-space: pre-wrap; }
+.fa-et-lienzo .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; opacity: .5; }
 .fa-figura { margin: 0; text-align: center; }
 .fa-figura img { max-width: 100%; height: auto; border-radius: .5rem; display: inline-block; }
 .fa-figura figcaption { font-size: .9rem; opacity: .75; margin-top: .35rem; }
@@ -434,6 +306,41 @@ a.fa-estilo { text-decoration: underline; }
             window.PatronRasgueo.montar(raiz);
         }, function () { console.error('[rasgueo] no se pudo cargar'); });
     }
+    {% if puede_editar and modo != "clase" %}
+    // Fase 143: el texto con formato se escribe con Tiptap (`editor_texto.js`).
+    if (raiz.querySelector('[data-editor-texto]')) {
+        cargar("{% static 'js/editor_texto.js' %}", 'EditorTexto').then(function () {
+            window.EditorTexto.montar(raiz);
+        }, function () { console.error('[editor de texto] no se pudo cargar'); });
+    }
+    // El «+» de cada hueco lleva allí el panel de añadir y les dice a sus
+    // formularios dónde va el bloque. Pulsar otra vez el mismo, o ✕, lo cierra.
+    var panel = raiz.querySelector('.fa-insertar');
+    if (panel) {
+        var cerrar = function () {
+            panel.hidden = true;
+            raiz.querySelectorAll('.fa-mas').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+        };
+        raiz.addEventListener('click', function (e) {
+            var mas = e.target.closest('.fa-mas');
+            if (mas) {
+                var hueco = mas.closest('.fa-hueco');
+                var yaAqui = !panel.hidden && panel.previousElementSibling === hueco;
+                cerrar();
+                if (yaAqui) return;
+                hueco.after(panel);
+                panel.querySelectorAll('input[name="despues_de"]').forEach(function (campo) {
+                    campo.value = hueco.dataset.despuesDe;
+                });
+                panel.hidden = false;
+                mas.setAttribute('aria-expanded', 'true');
+                panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                return;
+            }
+            if (e.target.closest('[data-cerrar-insertar]')) cerrar();
+        });
+    }
+    {% endif %}
     // Las partituras (fase 134) las pinta alphaTab, el visor de Guitar Pro.
     if (raiz.querySelector('[data-partitura]')) {
         cargar("{% static 'vendor/alphatab/alphaTab.min.js' %}", 'alphaTab').then(function () {

@@ -1,8 +1,10 @@
-{% load wagtailimages_tags %}
+{% load wagtailimages_tags audicion_tags %}
 {% comment %}
 Un texto o una imagen entre los ejercicios de una ficha (fase 142). No lleva
 número ni va a clase: acompaña. Con `puede_editar`, fuera de clase, se sube,
-se baja, se edita y se borra aquí mismo.
+se baja, se edita y se borra aquí mismo. El texto lleva formato desde la fase 143
+(`musica/services/texto_de_ficha.py`) y se edita con el editor de
+`editor_texto.js`, que sustituye al `<textarea>`.
 
 Recibe `bloque`, `ficha`, `primero` y `ultimo` (para no pintar ↑ en el primero
 ni ↓ en el último), además de `puede_editar`, `modo` y `no_guardado`.
@@ -28,7 +30,7 @@ ni ↓ en el último), además de `puede_editar`, `modo` y `no_guardado`.
     {% endif %}
 
     {% if bloque.block_type == "texto" %}
-    <div class="fa-texto">{{ bloque.value.texto|urlize|linebreaks }}</div>
+    <div class="fa-texto">{{ bloque.value.texto|texto_de_ficha }}</div>
     {% elif bloque.block_type == "imagen" %}
     <figure class="fa-figura">
         {% if bloque.value.imagen %}{% image bloque.value.imagen max-1200x1200 alt=bloque.value.pie %}{% endif %}
@@ -46,8 +48,10 @@ ni ↓ en el último), además de `puede_editar`, `modo` y `no_guardado`.
               hx-target="#ficha-{{ ficha.pk }}" hx-swap="outerHTML">
             {% csrf_token %}
             {% if no_guardado.donde == bloque.id %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
-            <textarea name="texto" rows="6" maxlength="5000" required
-                      class="textarea textarea-bordered w-full">{% if no_guardado.donde == bloque.id %}{{ no_guardado.intento.texto }}{% else %}{{ bloque.value.texto }}{% endif %}</textarea>
+            <div class="fa-editor-texto" data-editor-texto>
+                <textarea name="texto" rows="6" required aria-label="El texto"
+                          class="textarea textarea-bordered w-full">{% if no_guardado.donde == bloque.id %}{{ no_guardado.intento.texto }}{% else %}{{ bloque.value.texto|texto_para_editor }}{% endif %}</textarea>
+            </div>
             <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
         </form>
         {% else %}

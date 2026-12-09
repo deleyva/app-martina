@@ -47,6 +47,20 @@ def _responder(request, ficha):
     return redirect(ficha.get_url(request) or "/")
 
 
+def _anadir_y_responder(request, ficha, tipo, *valores):
+    """Mete los bloques nuevos donde dice el «+» (fase 143), guarda y repinta.
+
+    `despues_de` viene del panel de añadir: el `id` del bloque de antes, o
+    `inicio`. Sin él, al final, como antes de la fase 143.
+    """
+    try:
+        audicion.anadir(ficha, tipo, *valores, despues_de=request.POST.get("despues_de") or None)
+    except audicion.EjercicioNoEncontrado:
+        return HttpResponseNotFound("El bloque tras el que iba ya no está en la ficha.")
+    audicion.guardar(ficha, request.user)
+    return _responder(request, ficha)
+
+
 @require_POST
 def crear_ficha(request, libro_id):
     libro = get_object_or_404(LibroPage, pk=libro_id)
@@ -86,10 +100,8 @@ def anadir_audiometrico(request, page_id):
     except ValueError:
         return HttpResponseBadRequest("Distancia o número de tests no válidos.")
     cuantos = max(1, min(cuantos, audicion.MAX_TESTS_DE_GOLPE))
-    for _ in range(cuantos):
-        audicion.anadir(ficha, "audiometrico", audicion.generar_audiometrico(cents))
-    audicion.guardar(ficha, request.user)
-    return _responder(request, ficha)
+    tests = [audicion.generar_audiometrico(cents) for _ in range(cuantos)]
+    return _anadir_y_responder(request, ficha, "audiometrico", *tests)
 
 
 @require_POST
@@ -194,9 +206,7 @@ def anadir_dictado(request, page_id):
     ficha, error = _ficha_editable(request, page_id)
     if error:
         return error
-    audicion.anadir(ficha, "dictado_abc", _valor_dictado(request.POST))
-    audicion.guardar(ficha, request.user)
-    return _responder(request, ficha)
+    return _anadir_y_responder(request, ficha, "dictado_abc", _valor_dictado(request.POST))
 
 
 @require_POST
@@ -249,9 +259,7 @@ def _anadir_patron(request, page_id, tipo):
         valor = patrones.valor_de_patron(request.POST, tipo=tipo)
     except patrones.PatronNoValido as e:
         return _no_guardado(request, ficha, donde, e)
-    audicion.anadir(ficha, tipo, valor)
-    audicion.guardar(ficha, request.user)
-    return _responder(request, ficha)
+    return _anadir_y_responder(request, ficha, tipo, valor)
 
 
 def _editar_patron(request, page_id, bloque_id, tipo):
@@ -299,9 +307,7 @@ def anadir_partitura(request, page_id):
         valor = partituras.valor_de_partitura(request.POST)
     except partituras.PartituraNoValida as e:
         return _no_guardado(request, ficha, "nueva-partitura", e)
-    audicion.anadir(ficha, "partitura", valor)
-    audicion.guardar(ficha, request.user)
-    return _responder(request, ficha)
+    return _anadir_y_responder(request, ficha, "partitura", valor)
 
 
 @require_POST
@@ -448,13 +454,12 @@ def anadir_dictado_imagen(request, page_id):
         objeto.file.save(imagen.name, imagen, save=False)
         objeto.save()
         imagen_id = objeto.pk
-    audicion.anadir(
+    return _anadir_y_responder(
+        request,
         ficha,
         "dictado_imagen",
         {"titulo": (request.POST.get("titulo") or "")[:120], "imagen": imagen_id, "audio": None},
     )
-    audicion.guardar(ficha, request.user)
-    return _responder(request, ficha)
 
 
 # --- Textos e imágenes entre los ejercicios (fase 142) ------------------------
@@ -462,17 +467,11 @@ def anadir_dictado_imagen(request, page_id):
 # Acompañan: no llevan número ni van a clase (`TIPOS_DE_ACOMPANAMIENTO`). Se
 # mueven y se borran con las mismas vistas que los ejercicios.
 
-TAMANO_MAXIMO_TEXTO = 5000
-
-
 def _texto(post):
-    """El texto del formulario, o `ValueError` con el motivo."""
-    texto = (post.get("texto") or "").strip()
-    if not texto:
-        raise ValueError("El texto está vacío.")
-    if len(texto) > TAMANO_MAXIMO_TEXTO:
-        raise ValueError(f"El texto pasa de {TAMANO_MAXIMO_TEXTO} caracteres.")
-    return texto
+    """El texto del formulario, con el formato de la fase 143, o `ValueError` con el motivo."""
+    from musica.services import texto_de_ficha
+
+    return texto_de_ficha.para_guardar(post.get("texto"))
 
 
 def _imagen_subida(request, titulo):
@@ -512,9 +511,7 @@ def anadir_texto(request, page_id):
         texto = _texto(request.POST)
     except ValueError as e:
         return _no_guardado(request, ficha, "nuevo-texto", e)
-    audicion.anadir(ficha, "texto", {"texto": texto})
-    audicion.guardar(ficha, request.user)
-    return _responder(request, ficha)
+    return _anadir_y_responder(request, ficha, "texto", {"texto": texto})
 
 
 @require_POST
@@ -544,9 +541,7 @@ def anadir_imagen(request, page_id):
     imagen_id, motivo = _imagen_subida(request, pie or ficha.title)
     if motivo or imagen_id is None:
         return _no_guardado(request, ficha, "nueva-imagen", motivo or "Falta la imagen.")
-    audicion.anadir(ficha, "imagen", {"imagen": imagen_id, "pie": pie})
-    audicion.guardar(ficha, request.user)
-    return _responder(request, ficha)
+    return _anadir_y_responder(request, ficha, "imagen", {"imagen": imagen_id, "pie": pie})
 
 
 @require_POST
