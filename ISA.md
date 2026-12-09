@@ -8125,3 +8125,45 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-08 — Desplegada** («despliega»). Copia previa de la base, push de `5b71108` (con él salió el apunte del ISA de la fase 140), `just deploy-production` con salida 0, sin migraciones.
 - **Las tres del miércoles, rehechas con la corrección:** en 3-EG-BIL y 3-FH la teoría fuera; en 1-G-BIL, dentro de la parada, después de las lecturas.
 - **Skill `_CLASES_IES`** en `~/.claude/skills/`: herramienta `Tools/Clases.ts` sobre esta API y `Criterios.md` con lo que Jesús quiere en cada clase. Las clases se montan desde ahí.
+
+## Fase 142 — Ukelele por progresiones en los terceros, y texto e imagen en las fichas (2026-12-09)
+
+**Goal (literal de Jesús, 2026-12-09):** «ok! Acepto lo que tú harías. Quiero asignar el libro de ukelele por progresiones a todos los terceros, empezando desde el principio (avanzaremos más rápido, y ya está) Sólo dan una clase de ukelele a la semana, cuando colguemos los ukeleles en el aula de música podremos tocarlos 2 veces por semana. 3. Me parece bien, más adelante»
+
+**Contexto.** Sale de su reflexión de la sesión 269 (3-EG-BIL, 9-dic): quiere ir usando el libro de ukelele por progresiones y dejando Ukulele Aerobics, meter licks adaptados a cada progresión y poder poner texto e imágenes en esas páginas. Lo que propuse y aceptó: (1) texto e imagen en las fichas, como bloques que acompañan y no como ejercicios; (2) asignar el libro a los grupos, para lo nuevo, con Aerobics solo para calentar mientras el libro no tenga capítulos para todo; (3) compartir bloques entre tipos de página, «más adelante». No se juntan tipos de página (ver «El debate ScorePage → BlogPage, para no repetirlo»).
+
+**Decisiones:**
+- El libro entra en la sección «instrumento» y en modo «en curso», como Aerobics en los tres terceros.
+- Los tres terceros empiezan por el capítulo 1, aunque ya cambien entre Fa, Sol y Mi menor: lo dice Jesús («avanzaremos más rápido»).
+- ~~El libro deja de ser «Privada» y pasa a «Protegida».~~ **Refutado al mirarlo:** el libro ya no es privado. Jesús lo publicó el 7-dic sin «Privada» ni «Protegida» (historial de la página 1062), y el libro y la ficha 1064 se sirven sin sesión. La nota del 6-dic («privado») estaba vieja y le dije lo contrario por la mañana. No se toca la visibilidad: la eligió él.
+
+### Claims
+
+- [x] **C1013** — «Ukelele por progresiones» (página 1062) está asignado a 3-FH (11), 3-EG-BIL (12) y 3-C-BIL (14), en «instrumento», «en curso» y activo. *Falsador: `Clases.ts libros <grupo>` en los tres.* **Evidencia:** asignado desde «Asignar un libro» en el Chrome de Jesús, con clic real en cada grupo; la app dijo «asignado a 3-EG-BIL / 3-FH / 3-C-BIL» y creó los libros del grupo 71, 72 y 73. Leído de vuelta con `libros`: `libro 72 [instrumento] Ukelele por progresiones 0/62 vistos · en_curso` (3-FH), `libro 71 …` (3-EG-BIL) y `libro 73 …` (3-C-BIL).
+- [x] **C1014** — En los tres grupos, lo primero pendiente de ese libro es el capítulo 1, «1 · Un acorde: Do». *Falsador: `Clases.ts libros <grupo> --siguientes 3`.* **Evidencia:** en los tres, los cuatro siguientes son `…:247:27` La progresión en la mano, `:23` We Will Rock You, `:24` Hollywood Swinging y `:28` Arpegio de Do, todos del capítulo 1. Ukulele Aerobics sigue en cada grupo con su avance (8/283, 8/283 y 6/283): Anti-A se cumple.
+- [x] **C1015** — El alumnado puede abrir las fichas del libro: 1062 no es privada. *Falsador: el campo en el admin, y las páginas pedidas sin sesión.* **Evidencia:** en el admin, `is_private` y `is_protected` desmarcados; `fetch` sin credenciales al libro y a `…/ukelele-por-progresiones/1-un-acorde-do/` da 200 y la ficha trae «Un acorde». (Reescrito: decía «con Protegida», que salía de la premisa falsa de arriba.)
+- [ ] **C1016** — Una ficha admite bloques de texto y de imagen que no son ejercicios: no llevan número, no entran en `material_por_ejercicio` y no la vuelven «antigua». *Falsador: pytest.*
+- [ ] **C1017** — Una ficha de ukelele o de piano se sigue rotulando así aunque lleve texto o imagen. *Falsador: pytest sobre `es_ficha_de_ukelele` y `es_ficha_de_piano`.*
+- [ ] **C1018** — Quien puede editar la ficha añade, edita, mueve y borra un texto y una imagen con pie desde la propia ficha, sin pasar por el admin. *Falsador: pytest de las vistas, y Chrome en local con clics reales.*
+- [ ] **C1019** — La ficha pinta el texto y la imagen en su sitio, entre los ejercicios. *Falsador: Chrome en local, captura vista.*
+- [ ] **C1020** — Las suites no empeoran. *Falsador: `pytest musica clases my_library`.*
+- [x] **C1021** — `~/.claude/skills/_CLASES_IES/Criterios.md` recoge: una clase de ukelele por semana en cada tercero, dos cuando los ukeleles cuelguen en el aula de música; lo nuevo de ukelele sale del libro por progresiones desde el capítulo 1, y Aerobics queda para calentar. *Falsador: lectura del fichero.* **Evidencia:** dos viñetas nuevas en «Cómo se elige dentro de cada libro», «Ukelele en 3º, desde el 2026-12-09» y «Cuántas clases de ukelele», escritas con Edit sobre el fichero leído entero.
+
+### Anti-claims
+
+- **Anti-A** — Ukulele Aerobics no se desactiva ni se toca en ningún grupo.
+- **Anti-B** — Ningún otro grupo ni libro cambia: 1-G-BIL y 4-AC-BIL no reciben el libro, y «Piano por progresiones» sigue como está.
+- **Anti-C** — El texto y la imagen no salen como elementos de clase ni cuentan como ejercicio.
+- **Anti-D** — Ni push ni despliegue sin que Jesús lo diga.
+
+### Out of Scope
+
+- **El punto 3 (los mismos bloques en todos los tipos de página).** «Más adelante», dicho por Jesús.
+- **Ver el texto de la ficha en la presentación de clase.** En clase, el elemento es el ejercicio solo; el texto y la imagen se ven en la ficha. Si Jesús los quiere también en clase, es otra fase.
+
+### Log
+
+- **2026-12-09 — Libro asignado a los tres terceros** (C1013, C1014) desde «Asignar un libro», en el Chrome de Jesús. Libros del grupo: 72 (3-FH), 71 (3-EG-BIL) y 73 (3-C-BIL). El libro tiene ya 62 elementos (capítulo 1 «Un acorde: Do», capítulo 2 «I – vi»…), no solo el capítulo 1 que decía la nota del 6-dic.
+- **2026-12-09 — Visibilidad: no se toca** (C1015). Conjetura: el libro era «Privada» y el alumnado recibiría 403. Refutada por: el formulario del admin y una petición sin sesión (200 en el libro y en la ficha 1064). Aprendido: el estado de una página de producción se mira en producción, no en una nota del ISA de hace tres días.
+- **2026-12-09 — Código escrito, SIN PROBAR Y SIN COMMIT.** En el árbol de trabajo: `TextoDeFichaBlock`, `ImagenDeFichaBlock` y `TIPOS_DE_ACOMPANAMIENTO` en `musica/models.py` (con `es_antigua` y `_es_ficha_de` sin contarlos); `anadir_texto`, `editar_texto`, `anadir_imagen` y `editar_imagen` en `musica/audicion.py`, con sus rutas (`/ilustracion/`, porque `/imagen/` ya es el dictado con imagen); el parcial `musica/partials/acompanamiento_de_ficha.html` y los dos formularios «＋ Texto» y «＋ Imagen» en `ficha.html`; tests en `musica/test_acompanamiento.py`. Solo pasa `py_compile`. **Falta:** la migración `musica/0021_fase_142` (`makemigrations`), correr los tests y verlo en Chrome en local. **Bloqueo:** Docker Desktop se cierra solo a los 8 s de arrancar (registro del backend, 12:12:14 → 12:12:22), dos veces; sin Docker no hay Postgres para pytest. Hay que abrirlo desde la pantalla del Mac. Las anclas de las plantillas se comprobaron únicas.
+- **Barrido de quién recorre los bloques de una ficha** (`TIPOS_DE_EJERCICIO`, `es_antigua`, `ejercicios()`, `material_por_ejercicio`, `es_ficha_de_*`): 13 usos. Los que deciden pasan por `es_antigua`, `ejercicios()` (número `None` para texto e imagen) o `_es_ficha_de`, así que bastan esos tres puntos; `ejercicios_a_pintar` con `solo` ya filtra por número y no proyecta el texto.
