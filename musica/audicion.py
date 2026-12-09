@@ -455,3 +455,114 @@ def anadir_dictado_imagen(request, page_id):
     )
     audicion.guardar(ficha, request.user)
     return _responder(request, ficha)
+
+
+# --- Textos e imágenes entre los ejercicios (fase 142) ------------------------
+#
+# Acompañan: no llevan número ni van a clase (`TIPOS_DE_ACOMPANAMIENTO`). Se
+# mueven y se borran con las mismas vistas que los ejercicios.
+
+TAMANO_MAXIMO_TEXTO = 5000
+
+
+def _texto(post):
+    """El texto del formulario, o `ValueError` con el motivo."""
+    texto = (post.get("texto") or "").strip()
+    if not texto:
+        raise ValueError("El texto está vacío.")
+    if len(texto) > TAMANO_MAXIMO_TEXTO:
+        raise ValueError(f"El texto pasa de {TAMANO_MAXIMO_TEXTO} caracteres.")
+    return texto
+
+
+def _imagen_subida(request, titulo):
+    """(id de la imagen nueva, None), (None, None) sin fichero, o (None, motivo)."""
+    from wagtail.images import get_image_model
+
+    from musica.recortador import _coleccion_musical
+
+    imagen = request.FILES.get("imagen")
+    if imagen is None:
+        return None, None
+    if imagen.size > TAMANO_MAXIMO_IMAGEN:
+        return None, "La imagen pasa de 15 MB."
+    if _extension(imagen.name) not in EXTENSIONES_IMAGEN:
+        return None, "Esa imagen no es JPG, PNG, GIF ni WebP."
+    Imagen = get_image_model()
+    objeto = Imagen(title=titulo[:255], uploaded_by_user=request.user,
+                    collection=_coleccion_musical(crear=True))
+    objeto.file.save(imagen.name, imagen, save=False)
+    objeto.save()
+    return objeto.pk, None
+
+
+def _acompanamiento(ficha, bloque_id, tipo):
+    """El valor crudo de un texto o una imagen de la ficha, o `EjercicioNoEncontrado`."""
+    if audicion.tipo_de(ficha, bloque_id) != tipo:
+        raise audicion.EjercicioNoEncontrado(bloque_id)
+    return audicion.valor_crudo(ficha, bloque_id)
+
+
+@require_POST
+def anadir_texto(request, page_id):
+    ficha, error = _ficha_editable(request, page_id)
+    if error:
+        return error
+    try:
+        texto = _texto(request.POST)
+    except ValueError as e:
+        return _no_guardado(request, ficha, "nuevo-texto", e)
+    audicion.anadir(ficha, "texto", {"texto": texto})
+    audicion.guardar(ficha, request.user)
+    return _responder(request, ficha)
+
+
+@require_POST
+def editar_texto(request, page_id, bloque_id):
+    ficha, error = _ficha_editable(request, page_id)
+    if error:
+        return error
+    try:
+        _acompanamiento(ficha, bloque_id, "texto")
+    except audicion.EjercicioNoEncontrado:
+        return HttpResponseNotFound("Ese texto ya no está en la ficha.")
+    try:
+        texto = _texto(request.POST)
+    except ValueError as e:
+        return _no_guardado(request, ficha, bloque_id, e)
+    audicion.reemplazar(ficha, bloque_id, {"texto": texto})
+    audicion.guardar(ficha, request.user)
+    return _responder(request, ficha)
+
+
+@require_POST
+def anadir_imagen(request, page_id):
+    ficha, error = _ficha_editable(request, page_id)
+    if error:
+        return error
+    pie = (request.POST.get("pie") or "").strip()[:200]
+    imagen_id, motivo = _imagen_subida(request, pie or ficha.title)
+    if motivo or imagen_id is None:
+        return _no_guardado(request, ficha, "nueva-imagen", motivo or "Falta la imagen.")
+    audicion.anadir(ficha, "imagen", {"imagen": imagen_id, "pie": pie})
+    audicion.guardar(ficha, request.user)
+    return _responder(request, ficha)
+
+
+@require_POST
+def editar_imagen(request, page_id, bloque_id):
+    """Cambia el pie y, si viene un fichero, la imagen. Sin fichero, la imagen se queda."""
+    ficha, error = _ficha_editable(request, page_id)
+    if error:
+        return error
+    try:
+        anterior = _acompanamiento(ficha, bloque_id, "imagen")
+    except audicion.EjercicioNoEncontrado:
+        return HttpResponseNotFound("Esa imagen ya no está en la ficha.")
+    pie = (request.POST.get("pie") or "").strip()[:200]
+    imagen_id, motivo = _imagen_subida(request, pie or ficha.title)
+    if motivo:
+        return _no_guardado(request, ficha, bloque_id, motivo)
+    audicion.reemplazar(ficha, bloque_id, {"imagen": imagen_id or anterior.get("imagen"), "pie": pie})
+    audicion.guardar(ficha, request.user)
+    return _responder(request, ficha)

@@ -342,7 +342,36 @@ class PatronRasgueoBlock(StructBlock):
         label = "Rasgueo de ukelele"
 
 
+class TextoDeFichaBlock(StructBlock):
+    """Un texto que acompaña a los ejercicios de una ficha (fase 142).
+
+    Texto llano: se escribe en un `<textarea>` desde la propia ficha, y la
+    plantilla le pone los párrafos y los enlaces. No es un ejercicio.
+    """
+
+    texto = TextBlock()
+
+    class Meta:
+        icon = "doc-full"
+        label = "Texto"
+
+
+class ImagenDeFichaBlock(StructBlock):
+    """Una imagen con su pie entre los ejercicios de una ficha (fase 142). No es un ejercicio."""
+
+    imagen = ImageChooserBlock()
+    pie = CharBlock(max_length=200, required=False)
+
+    class Meta:
+        icon = "image"
+        label = "Imagen"
+
+
 TIPOS_DE_EJERCICIO = ("audiometrico", "dictado_abc", "dictado_imagen", "patron_piano", "patron_rasgueo", "partitura")
+
+# Fase 142: lo que acompaña a los ejercicios de una ficha nueva. No lleva número,
+# no es material de clase y no vuelve «antigua» la ficha.
+TIPOS_DE_ACOMPANAMIENTO = ("texto", "imagen")
 
 
 class SlideBlock(StructBlock):
@@ -380,12 +409,14 @@ class DictadoPage(Page):
             ("patron_piano", PatronPianoBlock()),
             ("patron_rasgueo", PatronRasgueoBlock()),
             ("partitura", PartituraBlock()),
+            ("texto", TextoDeFichaBlock()),
+            ("imagen", ImagenDeFichaBlock()),
         ],
         blank=True,
         help_text=(
             "Ejercicios de audición (test audiométrico, dictado en ABC, dictado con "
             "imagen), patrones de piano, o audios y respuestas sueltos como en las "
-            "fichas antiguas."
+            "fichas antiguas. Entre los ejercicios, textos e imágenes (fase 142)."
         ),
     )
 
@@ -403,8 +434,11 @@ class DictadoPage(Page):
         return self._es_ficha_de("patron_piano", "piano")
 
     def _es_ficha_de(self, tipo_de_patron, instrumento):
-        """¿Todo son patrones de ese tipo o partituras de ese instrumento? (fase 134)."""
-        bloques = list(self.content)
+        """¿Todo son patrones de ese tipo o partituras de ese instrumento? (fase 134).
+
+        Los textos y las imágenes (fase 142) no cuentan: acompañan, no rotulan.
+        """
+        bloques = [b for b in self.content if b.block_type not in TIPOS_DE_ACOMPANAMIENTO]
         return bool(bloques) and all(
             b.block_type == tipo_de_patron
             or (b.block_type == "partitura" and b.value.get("instrumento") == instrumento)
@@ -454,7 +488,8 @@ class DictadoPage(Page):
         La página las pinta como siempre, sin el editor de ejercicios: no se
         mezclan los dos estilos en una misma ficha.
         """
-        return any(b.block_type not in TIPOS_DE_EJERCICIO for b in self.content)
+        validos = TIPOS_DE_EJERCICIO + TIPOS_DE_ACOMPANAMIENTO
+        return any(b.block_type not in validos for b in self.content)
 
     def material_por_ejercicio(self):
         """Un `EjercicioDeFicha` por ejercicio, en el orden de la ficha (fase 112).

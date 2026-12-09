@@ -165,6 +165,33 @@ plantilla de siempre.
             <button type="submit" class="btn btn-primary btn-sm" title="Nace con un ejemplo; las notas se escriben después, en «Editar la partitura»">Añadir</button>
             {% if no_guardado.donde == "nueva-partitura" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
         </form>
+        {% comment %}Fase 142: lo que acompaña a los ejercicios. No lleva número ni va a clase.{% endcomment %}
+        <form class="fa-anadir"
+              method="post"
+              action="{% url 'musica:anadir_texto' ficha.pk %}"
+              hx-post="{% url 'musica:anadir_texto' ficha.pk %}"
+              hx-target="#ficha-{{ ficha.pk }}"
+              hx-swap="outerHTML">
+            {% csrf_token %}
+            <span class="fa-editor-titulo">＋ Texto</span>
+            <textarea name="texto" rows="2" maxlength="5000" required placeholder="Se pone al final; luego se sube con ↑" class="textarea textarea-bordered textarea-sm fa-texto-nuevo">{% if no_guardado.donde == "nuevo-texto" %}{{ no_guardado.intento.texto }}{% endif %}</textarea>
+            <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
+            {% if no_guardado.donde == "nuevo-texto" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
+        </form>
+        <form class="fa-anadir"
+              method="post" enctype="multipart/form-data"
+              action="{% url 'musica:anadir_imagen' ficha.pk %}"
+              hx-post="{% url 'musica:anadir_imagen' ficha.pk %}"
+              hx-encoding="multipart/form-data"
+              hx-target="#ficha-{{ ficha.pk }}"
+              hx-swap="outerHTML">
+            {% csrf_token %}
+            <span class="fa-editor-titulo">＋ Imagen</span>
+            <label>Imagen <input type="file" name="imagen" accept="image/*" required class="file-input file-input-bordered file-input-sm"></label>
+            <label>Pie <input type="text" name="pie" maxlength="200" class="input input-bordered input-sm"></label>
+            <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
+            {% if no_guardado.donde == "nueva-imagen" %}<div class="fa-aviso">{{ no_guardado.motivo }}</div>{% endif %}
+        </form>
     </div>
     {% endif %}
 
@@ -225,6 +252,8 @@ plantilla de siempre.
                 {% include "musica/partials/canciones_del_patron.html" with bloque_id=bloque.id %}
             {% endif %}{% endif %}
         </section>
+        {% elif bloque.block_type == "texto" or bloque.block_type == "imagen" %}
+            {% include "musica/partials/acompanamiento_de_ficha.html" with primero=forloop.first ultimo=forloop.last %}
         {% else %}
             {% include_block bloque %}
         {% endif %}
@@ -244,6 +273,16 @@ plantilla de siempre.
 .fa-editor-titulo { font-weight: 700; }
 .fa-cuantos { width: 4.5rem; }
 .fa-ejercicio { border: 1px solid rgba(127,127,127,.35); border-radius: .75rem; padding: 1rem; }
+/* Fase 142: texto e imagen entre los ejercicios, sin marco: acompañan. */
+.fa-acompana { padding: 0 .25rem; }
+.fa-acompana > .fa-acciones { float: right; margin-left: .5rem; }
+.fa-texto p { margin: 0 0 .6rem; line-height: 1.55; }
+.fa-texto p:last-child { margin-bottom: 0; }
+.fa-texto a { text-decoration: underline; }
+.fa-figura { margin: 0; text-align: center; }
+.fa-figura img { max-width: 100%; height: auto; border-radius: .5rem; display: inline-block; }
+.fa-figura figcaption { font-size: .9rem; opacity: .75; margin-top: .35rem; }
+.fa-texto-nuevo { flex: 1 1 18rem; min-height: 2.5rem; }
 .fa-cabecera { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; flex-wrap: wrap; }
 .fa-numero { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; height: 2rem; border-radius: 999px; background: #2563eb; color: #fff; font-weight: 700; }
 .fa-titulo { font-weight: 700; font-size: 1.1rem; flex: 1; }

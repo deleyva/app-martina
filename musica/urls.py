@@ -72,6 +72,19 @@ urlpatterns = [
         audicion.editar_partitura,
         name="editar_partitura",
     ),
+    # Textos e imágenes entre los ejercicios (fase 142). `/imagen/` ya es el dictado con imagen.
+    path("fichas/<int:page_id>/texto/", audicion.anadir_texto, name="anadir_texto"),
+    path(
+        "fichas/<int:page_id>/ejercicios/<str:bloque_id>/texto/",
+        audicion.editar_texto,
+        name="editar_texto",
+    ),
+    path("fichas/<int:page_id>/ilustracion/", audicion.anadir_imagen, name="anadir_imagen"),
+    path(
+        "fichas/<int:page_id>/ejercicios/<str:bloque_id>/ilustracion/",
+        audicion.editar_imagen,
+        name="editar_imagen",
+    ),
     # Canciones y patrones enlazados en los dos sentidos (fase 132).
     path(
         "fichas/<int:page_id>/ejercicios/<str:bloque_id>/canciones/",
