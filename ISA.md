@@ -249,8 +249,11 @@ con el venv en 7.3.3 mientras el pin decía 7.3.1. El arreglo es alinear el venv
   88): dos de `cms/tests/test_frontend_integration.py` y tres de `incidencias`
   (`TestComentario::test_str`, `test_filter_by_planta`,
   `test_panel_has_custom_title`). Aquí ponía 9.
-- **La etiqueta id 13 «Cerradura» tiene el slug vacío** (fase 73): no se puede
-  fusionar ni renombrar por slug. Sin volver a mirar.
+- ~~**La etiqueta id 13 «Cerradura» tiene el slug vacío** (fase 73)~~ **Resuelto
+  el 2026-12-11**, con el visto bueno de Jesús: `slug=cerradura` puesto en
+  producción con un `update` guardado (solo si seguía vacío y sin choque).
+  `/api/incidencias/etiquetas` y el buscador del formulario ya la devuelven con
+  slug; no queda ninguna etiqueta con slug vacío.
 - **El visor de PDF lanza una excepción en cada carga** (visto en la fase 89):
   el script de `pdf_viewer.html` busca `#close-btn`, que la plantilla no pinta,
   y revienta en `closeBtn.addEventListener`. Último cambio del fichero, 23-sep.
