@@ -1959,7 +1959,13 @@ class LibroDeEstudioPage(Page):
         ),
     ]
 
-    subpage_types = []
+    # Las referencias siguen siendo lo que manda: el orden y el material salen de
+    # `capitulos`, nunca de los hijos. Pero una cancion que solo existe para un
+    # libro (el repertorio del coro) puede vivir DENTRO de el, y asi deja de salir
+    # suelta en la pantalla principal, que solo lista hijas directas del indice
+    # (decision del principal, 2026-12-11). Ojo: borrar el libro borra sus hijas.
+    # Las mete `meter_capitulos_en_libro`.
+    subpage_types = ["musica.RecursoPage"]
 
     class Meta:
         verbose_name = "Libro de estudio"
@@ -2362,7 +2368,13 @@ class RecursoPage(AdjuntosMixin, Page):
         ),
     ]
 
-    parent_page_types = ["musica.MusicLibraryIndexPage", "musica.LibroPage", "musica.SetlistPage"]
+    parent_page_types = [
+        "musica.MusicLibraryIndexPage",
+        "musica.LibroPage",
+        "musica.SetlistPage",
+        # Una cancion que solo existe para un libro de estudio vive dentro de el.
+        "musica.LibroDeEstudioPage",
+    ]
     subpage_types = []
 
     # El dato se guarda como manda el estándar; estas propiedades lo devuelven

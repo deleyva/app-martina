@@ -8304,3 +8304,27 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-11 — Código y tests escritos, sin probar todavía.** `HistorialEstado` en `models.py`; `acciones.cambiar_estado(…, *, por)` obligatorio; unir y derivar lo pasan; botón, arrastre y API pasan `_tecnico_de`; el administrador lo apunta en `save_model`; la ficha mezcla los dos historiales (`views._historial`); la API devuelve `historial_estados`. Tests en `incidencias/tests/test_historial_estados.py` (15). **Falta:** la migración (`makemigrations incidencias`, solo esa app), correr pytest y verlo en Chrome. **Bloqueo:** Docker Desktop no arranca lanzado desde Claude Code (`opening tray: starting electron: sending file descriptors: broken pipe`): hay que abrirlo desde el Dock.
 - **2026-12-11 — Probada en local** (Docker abierto por Jesús desde el Dock): migración generada solo para `incidencias`, 15/15 tests nuevos verdes, cinco mutaciones cazadas (M1-M5, script en el scratchpad que restaura y comprueba cada fichero), suite de `incidencias` igual que la línea base, y la ficha vista en Chrome. Commit local con la lista explícita de ficheros. **Pendiente:** «despliega» de Jesús; la migración `0012` es aditiva y se aplica con el despliegue.
 - **Ojo, otra sesión en el mismo árbol:** a las 13:56 tenía sin commit `musica/models.py` y `musica/management/commands/meter_capitulos_en_libro.py`. No son de esta fase: ni `makemigrations` sin app ni `git add -A`.
+
+## Fase 146 — Las canciones del coro, dentro de su libro (2026-12-11) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+**Goal (literal de Jesús, 2026-12-11):** «En el libro de coro, por favor, las canciones estén dentro del libro, no como enlaces. Así me las quitas de la pantalla principal.»
+
+**Contexto.** «Canciones del coro» es un `LibroDeEstudioPage` con 8 capítulos-página. Un libro de estudio guarda referencias, no hijas, así que las 8 `RecursoPage` siguen colgando del índice, y la pantalla principal lista las hijas directas del índice: salían dos veces, dentro del libro y sueltas (visto en Chrome de producción con la sesión de Jesús).
+
+**Decisiones:**
+- `LibroDeEstudioPage.subpage_types = ["musica.RecursoPage"]` y `RecursoPage.parent_page_types` admite el libro de estudio. Sin migración: Wagtail no guarda esto en la base.
+- Las referencias siguen mandando: orden y material salen de `capitulos`, nunca de las hijas. Una canción dentro de un libro puede seguir estando en otros libros por referencia.
+- Comando `meter_capitulos_en_libro <slug|id> [--dry-run]`: mueve solo los capítulos `RecursoPage` que cuelgan directamente del índice, en el orden del libro. Las redirecciones las crea Wagtail en `Page.move()`. Relanzarlo no hace nada.
+- Consecuencias dichas a Jesús: la búsqueda de la pantalla principal deja de encontrarlas (solo mira hijas directas); cambia su URL (con redirección); borrar el libro borra sus hijas.
+
+### Claims
+
+- [x] **C1046** — Tras el comando, las canciones del libro viven dentro de él, en el orden de sus capítulos. *Falsador: pytest.* **Cerrado:** `test_las_canciones_del_libro_pasan_a_vivir_dentro_de_el`.
+- [x] **C1047** — Dejan de salir en la pantalla principal y lo demás sigue saliendo. *Falsador: pytest sobre `MusicLibraryIndexPage.get_context`.* **Cerrado:** `test_dejan_de_salir_en_la_pantalla_principal`.
+- [x] **C1048** — El libro conserva sus capítulos y su orden; no se toca lo que no cuelga del índice ni lo que no es del libro; el ensayo no mueve nada y relanzar no hace nada. *Falsador: pytest.* **Cerrado:** 7/7 en `musica/test_meter_capitulos_en_libro.py`; sin el cambio de `models.py` cae `test_se_puede_crear_una_cancion_dentro_de_un_libro_de_estudio`.
+- [x] **C1049** — Las suites no empeoran. *Falsador: pytest de `musica`, `cms`, `my_library` y `clases/test_libros_de_grupo.py`.* **Cerrado:** 850 passed, 3 failed, y esos 3 fallan igual sin el cambio (`test_frontend_integration` ×2 y `test_ficha_sin_guardar_con_todos_los_ejercicios`).
+- [ ] **C1050** — En producción, las 8 canciones del coro salen dentro del libro y no en la pantalla principal, y la URL vieja redirige. *Falsador: Chrome con la sesión de Jesús.*
+
+### Log
+
+- **2026-12-11 — Probada en local**, en un worktree limpio de `HEAD` con solo estos tres ficheros: el árbol compartido tenía a medias la fase 145 (modelo sin migración), que rompía la base de tests.
