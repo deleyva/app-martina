@@ -12,6 +12,7 @@ from django.template.loader import select_template
 from incidencias.models import Comentario
 from incidencias.models import Derivacion
 from incidencias.models import HistorialAsignacion
+from incidencias.models import HistorialEstado
 from incidencias.models import Incidencia
 from incidencias.models import Referencia
 from incidencias.models import Servicio
@@ -40,8 +41,13 @@ def asignar(
     return historial
 
 
-def cambiar_estado(incidencia: Incidencia, estado: str) -> bool:
-    """Cambia el estado y notifica solo si de verdad cambia. Devuelve si cambió."""
+def cambiar_estado(incidencia: Incidencia, estado: str, *, por: Tecnico | None) -> bool:
+    """Cambia el estado, apunta quién lo cambia y notifica, solo si de verdad cambia. Devuelve si cambió.
+
+    `por` es obligatorio a propósito: un camino nuevo que no diga quién actúa
+    falla al llamar, en vez de dejar en el historial un cambio sin autor.
+    `None` solo cuando no hay técnico detrás (un superusuario sin perfil).
+    """
     if estado not in Incidencia.Estado.values:
         msg = f"Estado desconocido: {estado}"
         raise ValueError(msg)
@@ -50,6 +56,7 @@ def cambiar_estado(incidencia: Incidencia, estado: str) -> bool:
         return False
     incidencia.estado = estado
     incidencia.save(update_fields=["estado", "updated_at"])
+    HistorialEstado.objects.create(incidencia=incidencia, anterior=anterior, nuevo=estado, por=por)
     IncidenciaNotificationService.notify_estado_changed(incidencia.pk, anterior, estado)
     return True
 
@@ -81,7 +88,7 @@ class UnionInvalida(ValueError):
     """No se puede unir esa incidencia a esa otra."""
 
 
-def unir(origen: Incidencia, destino: Incidencia, autor: str, nota: str = "") -> Referencia:
+def unir(origen: Incidencia, destino: Incidencia, autor: str, nota: str = "", *, por: Tecnico | None = None) -> Referencia:
     """Cierra `origen` dentro de `destino`, que sigue abierta con lo que decía la primera.
 
     Deja dos comentarios: en la cerrada, a dónde se ha ido (le llega a quien la
@@ -114,7 +121,7 @@ def unir(origen: Incidencia, destino: Incidencia, autor: str, nota: str = "") ->
     if nota:
         partes.append(nota)
     comentar(destino, autor, "\n\n".join(partes), referencias=False)
-    cambiar_estado(origen, Incidencia.Estado.RESUELTA)
+    cambiar_estado(origen, Incidencia.Estado.RESUELTA, por=por)
     return ref
 
 
@@ -164,5 +171,5 @@ def derivar(
         cuerpo=cuerpo if cuerpo is not None else ("" if servicio.es_por_visita else cuerpo_por_defecto(incidencia, servicio)),
     )
     if incidencia.estado == Incidencia.Estado.PENDIENTE:
-        cambiar_estado(incidencia, Incidencia.Estado.EN_PROGRESO)
+        cambiar_estado(incidencia, Incidencia.Estado.EN_PROGRESO, por=por)
     return derivacion

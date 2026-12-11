@@ -8264,3 +8264,43 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-09 — Lo que destaparon los tests:** el 500 de las claves mal formadas (arreglado en `api_keys/auth.py`, ver Decisiones), y dos errores míos en los tests, no en la API: «i iv» en do mayor lo rechaza la propia página (pide «I»), y el contenido de un `<script>` queda como texto.
 - **Documentado** en la fila de app-martina de `LIFEOS/USER/Projects.md`, para que una sesión nueva sepa que existe. Al desplegar, quitar allí el «SIN DESPLEGAR».
 - **2026-12-10 — Desplegada** con «despliega» de Jesús: push de `9303f52` y `ab42fde`, `just deploy-production` con salida 0 y «No migrations to apply». Comprobado en producción solo leyendo: sin clave y con una clave mal formada, 401 (la mal formada daba 500 antes); `GET /1075` da la ficha «4 · I – V» del libro 1062 con sus 6 rasgueos; `GET /libros/1062/fichas` lista 11 fichas, todas editables con la clave de Jesús; un `POST` con un tipo que no existe da 400 con la lista de tipos válidos y la ficha sigue con 6 bloques. En Chrome, «1 · Un acorde: Do» se abre con sus 4 ejercicios y los «+» entre bloques. Ojo: los ids de la base local no son los de producción (la 1075 local es otra ficha).
+
+## Fase 145 — Incidencias: quién cambia cada estado (2026-12-11) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE
+
+**Goal (literal de Jesús, 2026-12-11):** «Me gustaría que la app sí que guardara aquí en la "cambia de estado".»
+
+**Contexto.** La #278 («Info2 - Cuatro puestos muy lentos…») pasó a resuelta el 10-dic a las 13:41 y nadie sabe quién la cerró: `acciones.cambiar_estado` guarda el estado nuevo y `updated_at`, y nada más. Las asignaciones sí dejan rastro (`HistorialAsignacion`, con «por»); los estados no. Hoy el estado cambia por seis caminos: el botón «Cambiar estado» de la ficha (`CambiarEstadoView`), el arrastre del panel (`CambiarEstadoApiView`), la API (`POST /api/incidencias/{id}/estado`), unir (web y API, cierra la origen), derivar (web y API, saca de pendiente) y el administrador de Django (campo `estado` editable a mano).
+
+**Decisiones:**
+- Modelo nuevo `HistorialEstado` (incidencia, anterior, nuevo, por → `Tecnico` o nulo, fecha), hermano de `HistorialAsignacion`. Migración solo aditiva: una tabla nueva.
+- `acciones.cambiar_estado` recibe `por` como argumento con nombre **obligatorio**: un camino nuevo que se olvide de decir quién falla al llamarla, en vez de apuntar un «nadie» en silencio.
+- En la ficha, la tarjeta «Historial de asignaciones» pasa a «Historial» y mezcla asignaciones y cambios de estado por fecha: «En progreso → Resuelta — por Susana». ⚠️ Elegido una sola línea de tiempo en vez de dos tarjetas porque la pregunta es «qué pasó con esta incidencia», no «qué pasó con cada campo».
+- En la API, `detalle` añade `historial_estados`. La skill `_INCIDENCIAS_IES` lo lee tal cual.
+- El administrador de Django apunta el cambio con quien guarda, pero sigue sin avisar por correo, como hasta ahora.
+
+### Claims
+
+- [x] **C1040** — Cada cambio de estado real deja una fila en `HistorialEstado` con anterior, nuevo, quién y cuándo; pedir el mismo estado que ya tiene no deja fila. *Falsador: pytest.* **Cerrado:** `test_cambiar_estado_apunta_anterior_nuevo_y_quien`, `test_el_mismo_estado_no_deja_fila` y `test_sin_decir_quien_no_se_puede_cambiar` (sin `por`, `TypeError` y el estado no cambia). Sin el `create` de la acción (M1) fallan 10 de 15.
+- [x] **C1041** — Los seis caminos apuntan a la persona que actúa: botón de la ficha, arrastre del panel, API `/estado`, unir (web y API), derivar (web y API) y administrador. 🧹 Barrido: `rg "cambiar_estado\("` fuera de tests → todas las llamadas llevan `por=`. *Falsador: un pytest por camino que comprueba `por`.* **Cerrado:** un test por camino (botón, arrastre, API, unir web y API, derivar web y API, administrador con y sin perfil de técnico, y administrador sin cambio de estado), todos verdes. Mutaciones: el botón con `por=None` (M2) falla 1; la API (M3) falla 1; unir sin pasar `por` (M4) fallan 2; el administrador sin apuntar (M5) fallan 2. 🧹 CLASS-SWEEP: cambio de estado de incidencia — 6 caminos vía `rg "cambiar_estado\(|\.estado = "` y la lectura de `admin.py`; 6 arreglados, 0 descartados.
+- [x] **C1042** — La ficha enseña el cambio en el historial, con el estado de antes, el de después y quién, ordenado por fecha junto a las asignaciones. *Falsador: pytest de la página y Chrome en local, captura vista.* **Cerrado:** `test_la_ficha_ensena_quien_cambio_el_estado_junto_a_las_asignaciones`, y en Chrome contra el servidor local con la sesión de Jesús: en la #263, «Cambiar estado» → «Resuelta», y la tarjeta «📋 Historial» enseña «11/12 14:49 Estado: En progreso → Resuelta — por jlopez» encima de «06/11 08:45 Asignada a secretaria — por secretaria» (captura vista). Después, la #263 local vuelta a en progreso y la fila de prueba borrada.
+- [x] **C1043** — `GET /api/incidencias/{id}` devuelve `historial_estados` con `anterior`, `nuevo`, `por` y `created_at`. *Falsador: pytest.* **Cerrado:** `test_la_api_devuelve_el_historial_de_estados` (lo último primero, con `por` nulo cuando no hay técnico).
+- [x] **C1044** — La migración solo crea la tabla y `makemigrations --check` queda limpio. *Falsador: `sqlmigrate` y `makemigrations --check`.* **Cerrado:** `incidencias.0012_historial_estados`; `sqlmigrate` da un `CREATE TABLE`, dos claves ajenas y dos índices, nada más; `makemigrations incidencias --check` → «No changes detected». Aplicada en la base local sin errores.
+- [x] **C1045** — Las suites no empeoran: en `incidencias` siguen fallando solo los 3 tests de la línea base (`TestComentario::test_str`, `test_filter_by_planta`, `test_panel_has_custom_title`). *Falsador: pytest.* **Cerrado:** `pytest incidencias` → 280 passed, 3 failed, exactamente esos tres.
+
+### Anti-claims
+
+- **Anti-A** — Los avisos por correo de un cambio de estado no cambian: los tests de notificaciones pasan sin tocarlos. **Se cumple:** ningún test existente se ha tocado; `test_estado_por_api_notifica_una_vez` y `test_notifications.py` pasan.
+- **Anti-B** — No se inventa el pasado: los cambios anteriores a la fase no tienen fila (la #278 sigue sin autor conocido). **Se cumple:** la migración no siembra nada.
+- **Anti-C** — Ni push ni despliegue sin que Jesús lo diga. El commit de otra sesión que está por delante de `origin/main` (`82628dc`, vista previa de PDF restringidos) no se toca.
+
+### Out of Scope
+
+- Recuperar quién cerró la #278 o cualquier cambio anterior: ese dato no se guardó nunca.
+- Decir quién cambió el estado en el correo de aviso. Es fácil de añadir después si Jesús lo quiere.
+
+### Log
+
+- **2026-12-11 — Abierta.** Fase escrita antes de tocar código.
+- **2026-12-11 — Código y tests escritos, sin probar todavía.** `HistorialEstado` en `models.py`; `acciones.cambiar_estado(…, *, por)` obligatorio; unir y derivar lo pasan; botón, arrastre y API pasan `_tecnico_de`; el administrador lo apunta en `save_model`; la ficha mezcla los dos historiales (`views._historial`); la API devuelve `historial_estados`. Tests en `incidencias/tests/test_historial_estados.py` (15). **Falta:** la migración (`makemigrations incidencias`, solo esa app), correr pytest y verlo en Chrome. **Bloqueo:** Docker Desktop no arranca lanzado desde Claude Code (`opening tray: starting electron: sending file descriptors: broken pipe`): hay que abrirlo desde el Dock.
+- **2026-12-11 — Probada en local** (Docker abierto por Jesús desde el Dock): migración generada solo para `incidencias`, 15/15 tests nuevos verdes, cinco mutaciones cazadas (M1-M5, script en el scratchpad que restaura y comprueba cada fichero), suite de `incidencias` igual que la línea base, y la ficha vista en Chrome. Commit local con la lista explícita de ficheros. **Pendiente:** «despliega» de Jesús; la migración `0012` es aditiva y se aplica con el despliegue.
+- **Ojo, otra sesión en el mismo árbol:** a las 13:56 tenía sin commit `musica/models.py` y `musica/management/commands/meter_capitulos_en_libro.py`. No son de esta fase: ni `makemigrations` sin app ni `git add -A`.

@@ -70,6 +70,19 @@ def _tecnico_de(user) -> Tecnico | None:
     return Tecnico.objects.filter(user=user, activo=True).first()
 
 
+def _historial(incidencia: Incidencia) -> list[dict]:
+    """Asignaciones y cambios de estado en una sola línea de tiempo, lo último primero."""
+    entradas = [
+        {"fecha": h.created_at, "texto": h.nota, "por": h.asignado_por}
+        for h in incidencia.historial_asignaciones.select_related("asignado_por__user")
+    ]
+    entradas += [
+        {"fecha": h.created_at, "texto": f"Estado: {h.get_anterior_display()} → {h.get_nuevo_display()}", "por": h.por}
+        for h in incidencia.historial_estados.select_related("por__user")
+    ]
+    return sorted(entradas, key=lambda e: e["fecha"], reverse=True)
+
+
 def _prefetch_derivaciones_abiertas() -> Prefetch:
     return Prefetch(
         "derivaciones",
@@ -232,7 +245,7 @@ class DetalleIncidenciaView(DetailView):
         context["comentarios"] = self.object.comentarios.all()
         context["adjuntos"] = self.object.adjuntos.all()
         context["comentario_form"] = ComentarioForm()
-        context["historial_asignaciones"] = self.object.historial_asignaciones.all()
+        context["historial"] = _historial(self.object)
         context["relacionadas"] = self.object.relacionadas()
         context["unida_a"] = self.object.unida_a
         # Technician context for action buttons
@@ -289,7 +302,7 @@ class UnirIncidenciaView(TecnicoRequiredMixin, View):
             return redirect("incidencias:detalle", pk=pk)
         autor = (request.user.email or "").split("@")[0] or str(request.user)
         try:
-            acciones.unir(origen, destino, autor, request.POST.get("nota", ""))
+            acciones.unir(origen, destino, autor, request.POST.get("nota", ""), por=_tecnico_de(request.user))
         except acciones.UnionInvalida as e:
             messages.error(request, str(e))
             return redirect("incidencias:detalle", pk=pk)
@@ -488,7 +501,7 @@ class CambiarEstadoView(TecnicoRequiredMixin, View):
         incidencia = get_object_or_404(Incidencia, pk=pk)
         nuevo_estado = request.POST.get("estado", "")
         if nuevo_estado in Incidencia.Estado.values:
-            acciones.cambiar_estado(incidencia, nuevo_estado)
+            acciones.cambiar_estado(incidencia, nuevo_estado, por=_tecnico_de(request.user))
         return _safe_redirect(request)
 
 
@@ -506,7 +519,7 @@ class CambiarEstadoApiView(TecnicoRequiredMixin, View):
         if nuevo_estado not in dict(Incidencia.Estado.choices):
             return JsonResponse({"ok": False, "error": "Estado inválido"}, status=400)
 
-        acciones.cambiar_estado(incidencia, nuevo_estado)
+        acciones.cambiar_estado(incidencia, nuevo_estado, por=_tecnico_de(request.user))
 
         return JsonResponse({
             "ok": True,

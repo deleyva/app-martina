@@ -6,6 +6,7 @@ from .models import Comunicacion
 from .models import Derivacion
 from .models import Etiqueta
 from .models import GeminiAPIUsage
+from .models import HistorialEstado
 from .models import Incidencia
 from .models import ProcessedEmail
 from .models import Servicio
@@ -46,6 +47,14 @@ class IncidenciaAdmin(admin.ModelAdmin):
     filter_horizontal = ("etiquetas",)
     inlines = [ComentarioInline, AdjuntoInline]
     readonly_fields = ("created_at", "updated_at")
+
+    def save_model(self, request, obj, form, change):
+        """Un cambio de estado hecho aquí también queda en el historial, con quien guarda (sin aviso por correo, como siempre)."""
+        anterior = form.initial.get("estado") if change else None
+        super().save_model(request, obj, form, change)
+        if change and "estado" in form.changed_data and anterior and anterior != obj.estado:
+            por = getattr(request.user, "perfil_tecnico", None) or Tecnico.objects.filter(user=request.user).first()
+            HistorialEstado.objects.create(incidencia=obj, anterior=anterior, nuevo=obj.estado, por=por)
 
 
 @admin.register(Tecnico)

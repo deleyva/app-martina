@@ -159,6 +159,14 @@ class AsignacionOut(Schema):
     created_at: datetime
 
 
+class CambioEstadoOut(Schema):
+    id: int
+    anterior: str
+    nuevo: str
+    por: str | None
+    created_at: datetime
+
+
 class EmailOrigenOut(Schema):
     asunto: str
     remitente: str
@@ -170,6 +178,7 @@ class IncidenciaDetalleOut(IncidenciaResumenOut):
     comentarios: list[ComentarioOut]
     adjuntos: list[AdjuntoOut]
     historial_asignaciones: list[AsignacionOut]
+    historial_estados: list[CambioEstadoOut]
     emails_origen: list[EmailOrigenOut]
     unida_a: int | None
     relacionadas: list[ReferenciaOut]
@@ -418,6 +427,16 @@ def _detalle(request, i: Incidencia) -> dict:
         for h in i.historial_asignaciones.select_related(
             "asignado_por__user", "asignado_a__user",
         )
+    ]
+    datos["historial_estados"] = [
+        {
+            "id": h.id,
+            "anterior": h.anterior,
+            "nuevo": h.nuevo,
+            "por": str(h.por) if h.por else None,
+            "created_at": h.created_at,
+        }
+        for h in i.historial_estados.select_related("por__user")
     ]
     datos["emails_origen"] = [
         {
@@ -837,7 +856,7 @@ def cerrar_derivacion(request, derivacion_id: int, payload: CerrarIn):
     url_name="incidencias_detalle",
 )
 def detalle_incidencia(request, incidencia_id: int):
-    """Una incidencia con descripción, comentarios, adjuntos, historial de asignación y correos de origen."""
+    """Una incidencia con descripción, comentarios, adjuntos, historial de asignación y de estados, y correos de origen."""
     _exigir_tecnico(request)
     i = get_object_or_404(_base_queryset(), pk=incidencia_id)
     return _detalle(request, i)
@@ -875,7 +894,7 @@ def cambiar_estado_incidencia(request, incidencia_id: int, payload: EstadoIn):
     if payload.estado not in Incidencia.Estado.values:
         raise HttpError(422, f"estado debe ser uno de {Incidencia.Estado.values}")
     i = get_object_or_404(Incidencia, pk=incidencia_id)
-    acciones.cambiar_estado(i, payload.estado)
+    acciones.cambiar_estado(i, payload.estado, por=_tecnico_de(request))
     return _detalle(request, get_object_or_404(_base_queryset(), pk=incidencia_id))
 
 
@@ -886,7 +905,7 @@ def unir_incidencia(request, incidencia_id: int, payload: UnirIn):
     origen = get_object_or_404(Incidencia, pk=incidencia_id)
     destino = get_object_or_404(Incidencia, pk=payload.destino)
     try:
-        acciones.unir(origen, destino, _usuario(request.user), payload.nota)
+        acciones.unir(origen, destino, _usuario(request.user), payload.nota, por=_tecnico_de(request))
     except acciones.UnionInvalida as e:
         raise HttpError(422, str(e)) from e
     return _detalle(request, get_object_or_404(_base_queryset(), pk=destino.pk))

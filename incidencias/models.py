@@ -473,6 +473,36 @@ class HistorialAsignacion(models.Model):
         return f"{asignante} → {asignado} ({self.incidencia.titulo})"
 
 
+class HistorialEstado(models.Model):
+    """Cada cambio de estado de una incidencia: de cuál a cuál, quién y cuándo."""
+
+    incidencia = models.ForeignKey(
+        Incidencia,
+        verbose_name=_("Incidencia"),
+        on_delete=models.CASCADE,
+        related_name="historial_estados",
+    )
+    anterior = models.CharField(_("Estado anterior"), max_length=20, choices=Incidencia.Estado.choices)
+    nuevo = models.CharField(_("Estado nuevo"), max_length=20, choices=Incidencia.Estado.choices)
+    por = models.ForeignKey(
+        Tecnico,
+        verbose_name=_("Cambiado por"),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cambios_de_estado",
+    )
+    created_at = models.DateTimeField(_("Fecha"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("Cambio de estado")
+        verbose_name_plural = _("Historial de estados")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.get_anterior_display()} → {self.get_nuevo_display()} por {self.por or 'nadie'} ({self.incidencia.titulo})"
+
+
 class GeminiAPIUsage(models.Model):
     """Registro de uso de Gemini API para rate limiting a nivel de proyecto."""
 
