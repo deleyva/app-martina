@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static wagtailcore_tags wagtailimages_tags %}
 {% load cms_tags %}
-{% load library_tags letras_tags %}
+{% load library_tags letras_tags documentos_tags %}
 
 {% block title %}{{ page.title }} - IES Martina Bescós{% endblock %}
 
@@ -758,7 +758,24 @@
                 </div>
                 {% else %}
                 {# PDF file — rendered with PDF.js #}
+                {% comment %}
+                Un PDF restringido (solo por recortes) no sale por su URL de
+                Wagtail: da 404 a todo el mundo y la vista previa se quedaba en
+                «Error loading preview». El profesorado lo abre por la puerta de
+                `pdf_para_recortar`, que pide su sesión; los demás ven el
+                candado y ni la vista previa ni los botones de abrir y bajar.
+                {% endcomment %}
+                {% with restringido=block.value.pdf_file|restringido %}
+                {% url 'musica:pdf_para_recortar' block.value.pdf_file.pk as url_entera %}
                 <div class="card bg-base-100 shadow-xl attachment-card">
+                    {% if restringido and not es_profesor %}
+                    <div class="pdf-preview-compact pdf-restringido" id="pdf-preview-blog-{{ forloop.counter }}">
+                        <div class="pdf-loading">
+                            <p class="text-2xl" aria-hidden="true">🔒</p>
+                            <p class="text-xs mt-1" style="color:#5b5b5b">Partitura con derechos de autor:<br>se ve en clase</p>
+                        </div>
+                    </div>
+                    {% else %}
                     <div class="pdf-preview-compact" id="pdf-preview-blog-{{ forloop.counter }}">
                         <div class="pdf-loading">
                             <span class="loading loading-spinner loading-md"></span>
@@ -767,12 +784,13 @@
                         <div class="pdf-preview-canvas-wrapper">
                             <canvas
                                 class="pdf-preview-canvas"
-                                data-pdf-url="{{ file_url }}"
+                                data-pdf-url="{% if restringido %}{{ url_entera }}{% else %}{{ file_url }}{% endif %}"
                                 data-half-page="true"
                                 id="pdf-canvas-blog-{{ forloop.counter }}"
                             ></canvas>
                         </div>
                     </div>
+                    {% endif %}
                     <div class="card-body p-4">
                         <h3 class="card-title text-base">{{ block.value.title|default:block.value.pdf_file.title }}</h3>
                         <div class="card-actions justify-end mt-auto">
@@ -782,16 +800,18 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
                                 </svg>
                             </a>
-                            <a href="{{ file_url }}" target="_blank" class="btn btn-primary btn-sm">
+                            {% if not restringido or es_profesor %}
+                            <a href="{% if restringido %}{{ url_entera }}{% else %}{{ file_url }}{% endif %}" target="_blank" class="btn btn-primary btn-sm">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
                                 </svg>
                             </a>
-                            <a href="{{ file_url }}" download class="btn btn-ghost btn-sm">
+                            <a href="{% if restringido %}{{ url_entera }}{% else %}{{ file_url }}{% endif %}" download{% if restringido %}="{{ block.value.pdf_file.filename }}"{% endif %} class="btn btn-ghost btn-sm">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
                                 </svg>
                             </a>
+                            {% endif %}
                             {% if user.is_authenticated %}
                             <div id="library-btn-blogdoc-{{ block.value.pdf_file.id }}">
                                 {% library_button block.value.pdf_file %}
@@ -800,6 +820,7 @@
                         </div>
                     </div>
                 </div>
+                {% endwith %}
                 {% endif %}
                 {% endwith %}
 
