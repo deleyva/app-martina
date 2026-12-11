@@ -8265,7 +8265,7 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **Documentado** en la fila de app-martina de `LIFEOS/USER/Projects.md`, para que una sesión nueva sepa que existe. Al desplegar, quitar allí el «SIN DESPLEGAR».
 - **2026-12-10 — Desplegada** con «despliega» de Jesús: push de `9303f52` y `ab42fde`, `just deploy-production` con salida 0 y «No migrations to apply». Comprobado en producción solo leyendo: sin clave y con una clave mal formada, 401 (la mal formada daba 500 antes); `GET /1075` da la ficha «4 · I – V» del libro 1062 con sus 6 rasgueos; `GET /libros/1062/fichas` lista 11 fichas, todas editables con la clave de Jesús; un `POST` con un tipo que no existe da 400 con la lista de tipos válidos y la ficha sigue con 6 bloques. En Chrome, «1 · Un acorde: Do» se abre con sus 4 ejercicios y los «+» entre bloques. Ojo: los ids de la base local no son los de producción (la 1075 local es otra ficha).
 
-## Fase 145 — Incidencias: quién cambia cada estado (2026-12-11) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 145 — Incidencias: quién cambia cada estado (2026-12-11) · DESPLEGADA EL 2026-12-11 con la fase 146 (`34816cf`, migración `incidencias.0012` aplicada), con el visto bueno de Jesús
 
 **Goal (literal de Jesús, 2026-12-11):** «Me gustaría que la app sí que guardara aquí en la "cambia de estado".»
 
@@ -8305,7 +8305,7 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-11 — Probada en local** (Docker abierto por Jesús desde el Dock): migración generada solo para `incidencias`, 15/15 tests nuevos verdes, cinco mutaciones cazadas (M1-M5, script en el scratchpad que restaura y comprueba cada fichero), suite de `incidencias` igual que la línea base, y la ficha vista en Chrome. Commit local con la lista explícita de ficheros. **Pendiente:** «despliega» de Jesús; la migración `0012` es aditiva y se aplica con el despliegue.
 - **Ojo, otra sesión en el mismo árbol:** a las 13:56 tenía sin commit `musica/models.py` y `musica/management/commands/meter_capitulos_en_libro.py`. No son de esta fase: ni `makemigrations` sin app ni `git add -A`.
 
-## Fase 146 — Las canciones del coro, dentro de su libro (2026-12-11) · CONSTRUIDA Y PROBADA EN LOCAL, SIN PUSH NI DESPLIEGUE
+## Fase 146 — Las canciones del coro, dentro de su libro (2026-12-11) · DESPLEGADA EL 2026-12-11 (`34816cf`, sin migración) Y COMPROBADA EN PRODUCCIÓN
 
 **Goal (literal de Jesús, 2026-12-11):** «En el libro de coro, por favor, las canciones estén dentro del libro, no como enlaces. Así me las quitas de la pantalla principal.»
 
@@ -8323,8 +8323,9 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1047** — Dejan de salir en la pantalla principal y lo demás sigue saliendo. *Falsador: pytest sobre `MusicLibraryIndexPage.get_context`.* **Cerrado:** `test_dejan_de_salir_en_la_pantalla_principal`.
 - [x] **C1048** — El libro conserva sus capítulos y su orden; no se toca lo que no cuelga del índice ni lo que no es del libro; el ensayo no mueve nada y relanzar no hace nada. *Falsador: pytest.* **Cerrado:** 7/7 en `musica/test_meter_capitulos_en_libro.py`; sin el cambio de `models.py` cae `test_se_puede_crear_una_cancion_dentro_de_un_libro_de_estudio`.
 - [x] **C1049** — Las suites no empeoran. *Falsador: pytest de `musica`, `cms`, `my_library` y `clases/test_libros_de_grupo.py`.* **Cerrado:** 850 passed, 3 failed, y esos 3 fallan igual sin el cambio (`test_frontend_integration` ×2 y `test_ficha_sin_guardar_con_todos_los_ejercicios`).
-- [ ] **C1050** — En producción, las 8 canciones del coro salen dentro del libro y no en la pantalla principal, y la URL vieja redirige. *Falsador: Chrome con la sesión de Jesús.*
+- [x] **C1050** — En producción, las 8 canciones del coro salen dentro del libro y no en la pantalla principal, y la URL vieja redirige. *Falsador: Chrome con la sesión de Jesús.* **Cerrado:** `meter_capitulos_en_libro canciones-del-coro` movió 8 (libro 1109, páginas 1101-1108); en la pantalla principal ninguna de las 8, «Todo» 247 → 239 y «Artículos» 160 → 152 (pastillas vistas); el libro lista las 8 con URL `…/canciones-del-coro/<slug>/`; `…/coro-hit-the-road-jack/` redirige a la nueva y da 200.
 
 ### Log
 
 - **2026-12-11 — Probada en local**, en un worktree limpio de `HEAD` con solo estos tres ficheros: el árbol compartido tenía a medias la fase 145 (modelo sin migración), que rompía la base de tests.
+- **2026-12-11 — Desplegada** con Jesús de acuerdo en subir todo lo pendiente (18f2002, 741dff0, 82628dc, la fase 145 y esta). Push a `main`, `deploy-production` sin errores, `incidencias.0012` aplicada. Después, ensayo y movimiento en producción con `production-manage`.
