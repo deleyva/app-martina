@@ -29,7 +29,7 @@ export function ajustesDe(datos, at, { fuentes, banco, oscuro = false, grande = 
       layoutMode: at.LayoutMode.Page,
       // El ukelele, con su tablatura debajo; el piano, solo pentagramas.
       staveProfile: datos.instrumento === "piano" ? at.StaveProfile.Score : at.StaveProfile.ScoreTab,
-      scale: grande ? 1.5 : 1.1,
+      scale: grande ? ESCALA_MINIMA : 1.1,
       resources: COLORES[oscuro ? "oscuro" : "claro"],
     },
     notation: {
@@ -43,6 +43,19 @@ export function ajustesDe(datos, at, { fuentes, banco, oscuro = false, grande = 
 export function velocidad(pedido, escrito) {
   const p = Math.max(40, Math.min(200, parseInt(pedido, 10) || escrito));
   return escrito > 0 ? p / escrito : 1;
+}
+
+// A pantalla completa (fase 147): la escala siguiente para que el dibujo llene
+// el hueco sin salirse. Con una sola línea crecen a la vez el ancho y el alto;
+// con varias, al crecer se reparten en más líneas y el alto va con el cuadrado.
+// Solo agranda: una partitura larga se queda como siempre y se desliza, que es
+// mejor que encogerla para que quepa.
+export const ESCALA_MINIMA = 1.5;
+export const ESCALA_MAXIMA = 4;
+export function escalaQueLlena(escala, dibujo, hueco) {
+  const alto = hueco.alto / dibujo.alto;
+  const factor = dibujo.lineas > 1 ? Math.sqrt(alto) : Math.min(alto, hueco.ancho / dibujo.ancho);
+  return Math.max(ESCALA_MINIMA, Math.min(ESCALA_MAXIMA, Math.round(escala * factor * 0.96 * 100) / 100));
 }
 
 // --- Transporte (fase 135) ---------------------------------------------------
@@ -280,6 +293,42 @@ function montarPartitura(el) {
   apis.add(api);
   let lista = false;
 
+  // En clase, tan grande como quepa. Se pinta, se mide y se vuelve a pintar:
+  // como mucho cuatro veces, y solo cuando cambia la partitura o la pantalla.
+  const pantalla = el.closest(".fa-pantalla");
+  if (pantalla) {
+    let para = "";
+    let intentos = 0;
+    api.scoreLoaded.on(() => { para = ""; });
+    api.postRenderFinished.on(() => {
+      const px = (nodo, cual) => parseFloat(getComputedStyle(nodo)[cual]) || 0;
+      const arriba = lienzo.getBoundingClientRect().top - pantalla.getBoundingClientRect().top + pantalla.scrollTop;
+      const hueco = {
+        ancho: lienzo.clientWidth,
+        alto: pantalla.clientHeight - arriba - px(pantalla, "paddingBottom") - px(el, "paddingBottom"),
+      };
+      const cajas = (api.boundsLookup && api.boundsLookup.staffSystems) || [];
+      // En un móvil, como siempre: mejor deslizar que leer diminuto.
+      if (hueco.alto < 120 || hueco.ancho < 560 || !cajas.length) return;
+      const clave = hueco.ancho + "x" + Math.round(hueco.alto);
+      if (clave !== para) { para = clave; intentos = 0; }
+      const dibujo = {
+        lineas: cajas.length,
+        ancho: Math.max(...cajas.map((s) => s.visualBounds.x + s.visualBounds.w)),
+        alto: lienzo.scrollHeight,
+      };
+      const escala = api.settings.display.scale;
+      const seSale = dibujo.alto > hueco.alto || dibujo.ancho > hueco.ancho;
+      if (intentos >= 4 || (intentos > 0 && !seSale)) return;
+      intentos += 1;
+      const nueva = escalaQueLlena(escala, dibujo, hueco);
+      if (Math.abs(nueva - escala) < 0.03) return;
+      api.settings.display.scale = nueva;
+      api.updateSettings();
+      api.render();
+    });
+  }
+
   api.error.on((e) => {
     // Un alphaTex mal escrito: se dice aquí, donde lo ve quien lo escribió.
     if (estado) estado.textContent = "Esta partitura no se puede dibujar: " + ((e && e.message) || e);
@@ -391,5 +440,5 @@ export function montar(raiz) {
 }
 
 if (typeof window !== "undefined") {
-  window.Partitura = { montar, ajustesDe, velocidad, transportarTex, transportarModelo, recolocar, aCuerpo, texDe };
+  window.Partitura = { montar, ajustesDe, velocidad, escalaQueLlena, transportarTex, transportarModelo, recolocar, aCuerpo, texDe };
 }

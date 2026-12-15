@@ -58,8 +58,8 @@ cambia con cada item, mientras que el flyout es estático.
 
 <div style="width: 100%; height: 100%;">
     {% if documents.ejercicios %}
-        {% comment %}Fase 112: un ejercicio suelto de una ficha, en tamaño de clase.{% endcomment %}
-        <div style="padding: 1.5rem; overflow-y: auto; height: 100%;">
+        {% comment %}Fase 112: un ejercicio suelto de una ficha, en tamaño de clase. Fase 147: a pantalla completa.{% endcomment %}
+        <div class="fa-pantalla fa-con-botones">
             {% include "musica/partials/ficha.html" with ficha=documents.ejercicios.0.ficha solo=documents.ejercicios.0.bloque_id modo="clase" puede_editar=False %}
         </div>
     {% elif documents.fichas %}

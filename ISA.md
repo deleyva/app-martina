@@ -8329,3 +8329,31 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 
 - **2026-12-11 — Probada en local**, en un worktree limpio de `HEAD` con solo estos tres ficheros: el árbol compartido tenía a medias la fase 145 (modelo sin migración), que rompía la base de tests.
 - **2026-12-11 — Desplegada** con Jesús de acuerdo en subir todo lo pendiente (18f2002, 741dff0, 82628dc, la fase 145 y esta). Push a `main`, `deploy-production` sin errores, `incidencias.0012` aplicada. Después, ensayo y movimiento en producción con `production-manage`.
+
+## Fase 147 — Los patrones, a pantalla completa en clase (2026-12-15) · EN LOCAL, SIN DESPLEGAR
+
+**Goal (literal de Jesús, 2026-12-15):** «La visualización de los patrones de piano, de ukelele, me sale muy estrecha, muy pequeña. Esto último no es para la skill, pero hay que arreglarlo para las clases.» Y en la reflexión de 3-C-BIL del 14-dic: «No salen a pantalla completa. Se ven en pequeño durante la clase.»
+
+**Contexto, reproducido en producción con su sesión (ventana de 1470×835).** El rasgueo de ukelele ocupaba 623 px de 1470, con el diagrama del acorde a 72 px; el piano llenaba el ancho pero solo 337 px de alto, con el pentagrama fijo en 740 unidades (escala 1,9); la tablatura iba a escala fija 1,5.
+
+**Decisiones:**
+- `.fa-pantalla` es la caja que ocupa la pantalla en la clase, en el visor de estudio y en la capa «🎸 Patrones» de la letra. Es un contenedor de tamaño (`container-type: size`): sus hijos miden con `cqh` y `cqw`, no con la ventana.
+- Piano: `aPantallaCompleta()` prueba los repartos en líneas, mide cada uno pintándolo fuera de la vista y se queda con el que deja las notas más grandes. Si la ficha fija los compases por línea, se respeta.
+- Ukelele: el dibujo pierde en clase la columna «GU · Guitarra / ukelele» (hay una sola voz), y diagramas, compases y flechas se reparten el alto.
+- Partitura (alphaTab): solo crece. Una larga se queda como estaba y se desliza.
+- En un móvil (menos de 560 px de ancho útil) el piano y la partitura se quedan como antes: meterlos en una pantalla dejaba las semicorcheas a la mitad.
+- De paso, en las mismas pantallas: los botones flotantes ya no tapan notas, los números de los dedos se leen (iban en blanco sobre punto blanco), los enlaces también, y «Digitación» solo sale en los patrones que la llevan, que es lo que decía el código y el CSS deshacía.
+
+### Claims
+
+- [x] **C1051** — En un proyector, las notas del piano y los diagramas y flechas del ukelele son bastante más grandes que antes. *Falsador: medir en Chrome la escala de los mismos patrones, antes y después.* **Cerrado:** a 1336×759, Hey Jude de 1,65 a 2,84; diagrama de 72 a unos 130 px de ancho y flechas de 1,69 a 2,42.
+- [x] **C1052** — El patrón cabe en la pantalla y ningún botón tapa una nota, en 1920×1080 y 1470×835. *Falsador: cruzar las cajas de las notas con las de los botones en los 20 patrones de la base local.* **Cerrado:** 0 tapadas y 0 desbordes en las dos medidas.
+- [x] **C1053** — Sigue sonando y marcando el compás. *Falsador: clic real en «Tocar» en Chrome.* **Cerrado:** piano «Compás 2 de 4» con su compás en azul; ukelele, compás y flecha marcados.
+- [x] **C1054** — En un móvil nada queda más pequeño que antes. *Falsador: marco de 390×844.* **Cerrado:** piano a 0,99 con dos compases por línea y las escalas a uno, como `disposicion()`.
+- [x] **C1055** — Las suites no empeoran. *Falsador: `bun test` y pytest.* **Cerrado:** 237 de JS; 1121 de `musica`, `clases`, `my_library` y `preguntas`.
+- [ ] **C1056** — En producción, la clase de Jesús los enseña grandes. *Falsador: Chrome con su sesión, en `/clases/sessions/281/present/` (ukelele) y `/280/present/` (piano).*
+
+### Log
+
+- **2026-12-15 — Regresión cazada antes de salir:** la primera versión metía también en una pantalla los patrones del móvil (escalas a 0,42) y encogía las tablaturas largas (1,5 → 1,1). Las dos cosas iban contra lo pedido; de ahí «solo crece» y el corte de 560 px.
+- **Límite conocido:** con una tableta en vertical, los botones flotantes siguen pudiendo tapar la esquina de algún compás, como antes.

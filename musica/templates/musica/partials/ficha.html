@@ -236,6 +236,36 @@ plantilla de siempre.
 .fa-clase .fa-pp-partitura { margin-left: auto; margin-right: auto; max-width: max(46rem, calc((100vh - 17rem) * var(--pp-proporcion, 99))); }
 .fa-clase .fa-pp-campo select, .fa-clase .fa-pp-campo input { font-size: 1.1rem; padding: .3rem .5rem; border-radius: .5rem; border: 1px solid rgba(127,127,127,.6); background: #fff; color: #000; }
 .fa-clase .fa-estado { font-size: 1.6rem; }
+/* Fase 147: un patrón a pantalla completa. `.fa-pantalla` es la caja que ocupa la
+   pantalla en la clase, en el visor de estudio y en «🎸 Patrones»; sus hijos
+   miden con ella (cqh, cqw). Arriba, dos filas bajas: qué es y con qué se toca.
+   Todo lo demás es para la música. */
+.fa-pantalla { container-type: size; height: 100%; overflow-y: auto; padding: 1.5rem; }
+.fa-pantalla:has(.fa-patron) { padding: 1rem 1.5rem; }
+.fa-con-botones:has(.fa-patron) { padding-bottom: 4.75rem; }
+.fa-pantalla .fa-suelto:has(.fa-patron) { gap: .25rem; }
+.fa-pantalla .fa-ejercicio:has(.fa-patron) { position: relative; }
+.fa-pantalla .fa-suelto:has(.fa-patron) .fa-de-la-ficha { font-size: .95rem; line-height: 1.2; }
+.fa-pantalla .fa-ejercicio:has(.fa-patron) .fa-cabecera { margin-bottom: .4rem; }
+.fa-pantalla .fa-patron { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+.fa-pantalla .fa-patron > * { flex: 1 1 100%; min-width: 0; }
+.fa-pantalla .fa-patron > .fa-distancia { margin: 0; }
+.fa-pantalla .fa-patron > .fa-controles { flex: 0 1 auto; }
+.fa-pantalla .fa-patron > .fa-estado { flex: 1 1 11rem; margin: 0; font-size: 1.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-pantalla .fa-partitura > .fa-distancia { flex: 0 1 auto; }
+.fa-pantalla .fa-partitura > .fa-aviso-suave:empty { display: none; }
+.fa-pp-campo[hidden] { display: none; }
+.fa-pantalla { --fa-botones: 0px; }
+.fa-pantalla .fa-pp-partitura { max-width: calc(var(--pp-alto, 9999px) * var(--pp-proporcion, 99) + 1rem + var(--fa-botones)); min-height: 0; padding-right: calc(.5rem + var(--fa-botones)); }
+.fa-pantalla .fa-pt-lienzo { margin-right: var(--fa-botones); }
+.fa-pantalla .fa-rasgueo .rt-rejilla { padding: 0 var(--fa-botones); }
+.fa-pantalla .fa-estilo { line-height: 1.5; }
+.fa-pantalla :is(.fa-patron, .fa-canciones) a { color: inherit; }
+@container (min-width: 1000px) {
+    .fa-pantalla .fa-patron:not(.fa-partitura) > .fa-distancia { position: absolute; top: 0; right: 0; line-height: 2.75rem; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+/* Los botones flotantes de la clase van por los dos lados: ninguna nota debajo. */
+@media (min-width: 900px) { .fa-con-botones:has(.fa-patron) { padding-left: 5.5rem; --fa-botones: 7rem; } }
 /* Fase 132: el estilo del patrón y las canciones que lo usan. */
 .fa-estilo { display: inline-block; border: 1px solid rgba(127,127,127,.5); border-radius: 999px; padding: 0 .55rem; font-size: .85em; }
 a.fa-estilo { text-decoration: underline; }

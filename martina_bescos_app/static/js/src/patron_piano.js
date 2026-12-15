@@ -567,6 +567,37 @@ export function disposicion(ancho, preferido = 0, enElMovil = 2) {
   };
 }
 
+// A pantalla completa (fase 147): en el proyector no manda el ancho, mandan las
+// notas. De cada reparto en líneas se busca el ancho de pentagrama que llena a
+// la vez el ancho y el alto del hueco, y se queda el que las deja más grandes.
+const ANCHO_DE_CABEZA = 90;   // clave, armadura y compás, al principio de la línea
+const ANCHO_DE_COMPAS = 75;   // un compás de una redonda con su cifrado encima
+const ANCHO_DE_TOQUE = 14;    // lo que pide cada nota seguida para no amontonarse
+const ANCHO_DE_CLASE = 1400;
+
+export function anchoMinimo(porLinea, toques) {
+  return ANCHO_DE_CABEZA + porLinea * Math.max(ANCHO_DE_COMPAS, toques * ANCHO_DE_TOQUE);
+}
+
+// `hueco` es { ancho, alto } en píxeles; `medir(porLinea, staffwidth)` dice lo
+// que ocupa así el dibujo, { ancho, alto }, en unidades de abcjs. `fijo`: los
+// compases por línea que pide la ficha, si los pide.
+export function aPantallaCompleta(hueco, { compases: n, toques, fijo = 0 }, medir) {
+  const repartos = fijo ? [fijo] : [4, 3, 2, 1].filter((x) => x === 4 || (x < n && n % x === 0));
+  let mejor = null;
+  for (const porLinea of repartos) {
+    const minimo = anchoMinimo(Math.min(porLinea, n), toques);
+    const primera = medir(porLinea, Math.max(minimo, ANCHO_MAXIMO));
+    const justo = Math.round((primera.alto * hueco.ancho) / hueco.alto);
+    const staffwidth = Math.max(minimo, Math.min(ANCHO_DE_CLASE, justo));
+    const caja = medir(porLinea, staffwidth);
+    const escala = Math.min(hueco.ancho / caja.ancho, hueco.alto / caja.alto);
+    // Menos líneas, si la ganancia es poca: se lee mejor de un tirón.
+    if (!mejor || escala > mejor.escala * 1.08) mejor = { porLinea, staffwidth, escala };
+  }
+  return mejor;
+}
+
 // La línea de la 8va (fase 130), que abcjs no dibuja: desde el final del rótulo
 // «8va» hasta la última nota del tramo, discontinua y con su gancho. `tramos`
 // dice dónde empiezan en el texto del ABC la primera y la última nota de cada
@@ -644,6 +675,43 @@ function montarPatron(el) {
     return compases(tonalidad(idTonalidad), datos.grados, patron(datos.patron));
   }
 
+  // Lo que queda libre en la pantalla de clase (`.fa-pantalla`) para la
+  // partitura: desde donde empieza su caja hasta el pie reservado a los botones.
+  // null fuera de la clase, y también en un móvil: ahí meterlo todo en una
+  // pantalla deja las notas diminutas, y es mejor deslizar.
+  function hueco() {
+    const pantalla = el.closest(".fa-pantalla");
+    const caja = destino && destino.parentElement;
+    if (!pantalla || !caja) return null;
+    const px = (nodo, cual) => parseFloat(getComputedStyle(nodo)[cual]) || 0;
+    const arriba = caja.getBoundingClientRect().top - pantalla.getBoundingClientRect().top + pantalla.scrollTop;
+    const alto = pantalla.clientHeight - arriba - px(pantalla, "paddingBottom") - px(caja, "paddingTop") - px(caja, "paddingBottom");
+    const ancho = el.clientWidth - px(caja, "paddingLeft") - px(caja, "paddingRight");
+    return alto > 120 && el.clientWidth >= ANCHO_DE_CUATRO ? { ancho: Math.floor(ancho), alto: Math.floor(alto) } : null;
+  }
+
+  const OPCIONES = { responsive: "resize", add_classes: true, paddingtop: 0, paddingbottom: 0 };
+  const DE_CLASE = { paddingleft: 8, paddingright: 8 };
+
+  // Se mide pintando fuera de la vista, con las mismas opciones que el dibujo.
+  function repartoDeClase(ABCJS, libre, p, digitacion) {
+    const cs = losCompases();
+    const toques = Math.max(...cs.map((c) => Math.max(c.derecha.length, c.izquierda.length)));
+    const taller = document.createElement("div");
+    taller.style.cssText = "position:absolute;left:-9999px;top:0;width:1400px;visibility:hidden";
+    document.body.appendChild(taller);
+    try {
+      return aPantallaCompleta(libre, { compases: cs.length, toques, fijo: datos.porLinea }, (porLinea, staffwidth) => {
+        const { texto } = escribirAbc(tonalidad(idTonalidad), datos.grados, p, { porLinea, digitacion });
+        ABCJS.renderAbc(taller, texto, { ...OPCIONES, ...DE_CLASE, staffwidth });
+        const v = taller.querySelector("svg").viewBox.baseVal;
+        return { ancho: v.width, alto: v.height };
+      });
+    } finally {
+      taller.remove();
+    }
+  }
+
   // En el proyector el patrón entero tiene que caber en la pantalla. Aquí solo
   // se dice la proporción de lo pintado; el tope de ancho lo pone la hoja de
   // estilos de la ficha con ella y con el alto de la ventana, así que no hay
@@ -665,14 +733,19 @@ function montarPatron(el) {
     } catch (e) {
       return decir("No se puede escribir este patrón: " + e.message);
     }
-    const d = disposicion(el.clientWidth, datos.porLinea || p.porLinea, p.porLineaMovil);
+    const libre = hueco();
+    let d = disposicion(el.clientWidth, datos.porLinea || p.porLinea, p.porLineaMovil);
     const digitacion = selDigitacion ? selDigitacion.value : "pulgar";
-    const clave = [idTonalidad, d.porLinea, d.staffwidth, digitacion].join("|");
+    const clave = [idTonalidad, d.porLinea, d.staffwidth, digitacion, libre ? libre.ancho + "x" + libre.alto : ""].join("|");
     if (clave === pintado) return;
     D.cargarScript(urls.abcjs, "ABCJS").then((ABCJS) => {
       try {
+        if (libre) {
+          d = repartoDeClase(ABCJS, libre, p, digitacion);
+          el.style.setProperty("--pp-alto", libre.alto + "px");
+        } else el.style.removeProperty("--pp-alto");
         const { texto, ottavas } = escribirAbc(tonalidad(idTonalidad), datos.grados, p, { porLinea: d.porLinea, digitacion });
-        const [tune] = ABCJS.renderAbc(destino, texto, { responsive: "resize", add_classes: true, staffwidth: d.staffwidth, paddingtop: 0, paddingbottom: 0 });
+        const [tune] = ABCJS.renderAbc(destino, texto, { ...OPCIONES, ...(libre ? DE_CLASE : {}), staffwidth: d.staffwidth });
         dibujarOttavas(tune, ottavas, destino.querySelector("svg"));
         pintado = clave;
         marcado = -2;
@@ -803,10 +876,14 @@ function montarPatron(el) {
 
   if (destino && typeof ResizeObserver !== "undefined") {
     let reloj = null;
-    new ResizeObserver(() => {
+    const vigia = new ResizeObserver(() => {
       clearTimeout(reloj);
       reloj = setTimeout(pintar, 150);
-    }).observe(destino);
+    });
+    vigia.observe(destino);
+    // En clase manda también el alto: girar la tableta o salir de pantalla completa.
+    const pantalla = el.closest(".fa-pantalla");
+    if (pantalla) vigia.observe(pantalla);
   }
   pintar();
 }
@@ -816,5 +893,5 @@ export function montar(raiz) {
 }
 
 if (typeof window !== "undefined") {
-  window.PatronPiano = { montar, tonalidad, patron, compases, abc, escribirAbc, dibujarOttavas, planPatron, compasQueSuena, disposicion, nombreDeNota, TONALIDADES, PATRONES, MODOS };
+  window.PatronPiano = { montar, tonalidad, patron, compases, abc, escribirAbc, dibujarOttavas, planPatron, compasQueSuena, disposicion, aPantallaCompleta, nombreDeNota, TONALIDADES, PATRONES, MODOS };
 }

@@ -10,6 +10,8 @@ import {
   MINUTOS_DE_BUCLE,
   MODOS,
   PATRONES,
+  aPantallaCompleta,
+  anchoMinimo,
   REGISTRO,
   TONALIDADES,
   ESCALAS,
@@ -882,4 +884,37 @@ test("el V mayor de una menor lleva la sensible, escrita con su alteración", ()
   }
   // En una mayor es su quinto, sin más.
   expect(compases(tonalidad("C"), [1, V], patron("negras"))[1].cifrado.texto).toBe("G");
+});
+
+describe("a pantalla completa (fase 147)", () => {
+  // Un dibujo de mentira: cada línea mide 180 de alto y el ancho es el pedido.
+  const medidor = (n) => (porLinea, staffwidth) => ({ ancho: staffwidth + 16, alto: 180 * Math.ceil(n / porLinea) });
+  const antes = (hueco, n) => Math.min(hueco.ancho / 756, hueco.alto / (180 * Math.ceil(n / 4)));
+
+  test("cuatro redondas en un proyector: una línea, y las notas bastante más grandes que con el ancho fijo", () => {
+    const hueco = { ancho: 1100, alto: 500 };
+    const r = aPantallaCompleta(hueco, { compases: 4, toques: 1 }, medidor(4));
+    expect(r.porLinea).toBe(4);
+    expect(r.escala).toBeGreaterThan(antes(hueco, 4) * 1.5);
+  });
+
+  test("lo elegido cabe siempre en el hueco, a lo ancho y a lo alto", () => {
+    for (const hueco of [{ ancho: 1100, alto: 500 }, { ancho: 1700, alto: 800 }, { ancho: 700, alto: 900 }, { ancho: 340, alto: 560 }])
+      for (const n of [1, 2, 3, 4, 6, 8, 12])
+        for (const toques of [1, 4, 8, 16]) {
+          const r = aPantallaCompleta(hueco, { compases: n, toques }, medidor(n));
+          const caja = medidor(n)(r.porLinea, r.staffwidth);
+          expect(caja.ancho * r.escala).toBeLessThanOrEqual(hueco.ancho + 1e-6);
+          expect(caja.alto * r.escala).toBeLessThanOrEqual(hueco.alto + 1e-6);
+          expect(r.staffwidth).toBeGreaterThanOrEqual(anchoMinimo(Math.min(r.porLinea, n), toques));
+        }
+  });
+
+  test("en un móvil reparte los compases en más líneas", () => {
+    expect(aPantallaCompleta({ ancho: 340, alto: 560 }, { compases: 4, toques: 4 }, medidor(4)).porLinea).toBeLessThan(4);
+  });
+
+  test("manda el reparto que pide la ficha", () => {
+    expect(aPantallaCompleta({ ancho: 1100, alto: 500 }, { compases: 6, toques: 16, fijo: 3 }, medidor(6)).porLinea).toBe(3);
+  });
 });

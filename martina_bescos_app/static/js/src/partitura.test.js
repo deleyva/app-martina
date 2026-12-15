@@ -1,7 +1,7 @@
 // Partituras de las fichas (fase 134).
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
-import { ajustesDe, velocidad } from "./partitura.js";
+import { ESCALA_MAXIMA, ESCALA_MINIMA, ajustesDe, escalaQueLlena, velocidad } from "./partitura.js";
 
 const at = {
   ScrollMode: { Off: 0 },
@@ -199,4 +199,20 @@ test("el fallo se dice en la línea que ve quien escribe", () => {
   // Sin diagnósticos, el mensaje tal cual.
   expect(falloDe(new Error("otra cosa"), 2)).toBe("otra cosa");
   expect(falloDe({ message: "x", inner: { parserDiagnostics: [aviso] } })).toBe("x");
+});
+
+describe("a pantalla completa (fase 147)", () => {
+  const hueco = { ancho: 1100, alto: 500 };
+  test("una línea crece hasta el primer borde que toca", () => {
+    expect(escalaQueLlena(1.5, { lineas: 1, ancho: 650, alto: 290 }, hueco)).toBeCloseTo(1.5 * (1100 / 650) * 0.96, 1);
+    expect(escalaQueLlena(1.5, { lineas: 1, ancho: 300, alto: 290 }, hueco)).toBeCloseTo(1.5 * (500 / 290) * 0.96, 1);
+  });
+  test("con varias líneas el alto va con el cuadrado, y una larga no se encoge", () => {
+    expect(escalaQueLlena(1.5, { lineas: 2, ancho: 1000, alto: 300 }, hueco)).toBeCloseTo(1.5 * Math.sqrt(500 / 300) * 0.96, 1);
+    expect(escalaQueLlena(1.5, { lineas: 3, ancho: 1000, alto: 800 }, hueco)).toBe(ESCALA_MINIMA);
+  });
+  test("ni microscópica ni descomunal", () => {
+    expect(escalaQueLlena(1.5, { lineas: 4, ancho: 1000, alto: 9000 }, hueco)).toBe(ESCALA_MINIMA);
+    expect(escalaQueLlena(1.5, { lineas: 1, ancho: 50, alto: 50 }, hueco)).toBe(ESCALA_MAXIMA);
+  });
 });

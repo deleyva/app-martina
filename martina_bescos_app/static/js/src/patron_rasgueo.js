@@ -112,6 +112,19 @@ const CSS = `
 .fa-clase .fa-pr-compas b { font-size: 2.2rem; }
 .fa-clase .fa-pr-compas span { font-size: 1.1rem; }
 .fa-clase .fa-rasgueo .rt-svg { font-size: 1.35em; }
+/* A pantalla completa (fase 147): el diagrama, los compases y las flechas se
+   reparten el alto de la pantalla de clase (cqh: centésimas de su alto). */
+.fa-pantalla .fa-rasgueo .cpd-tira { justify-content: center; gap: 1.5cqh 4cqw; margin: 1cqh 0 0; }
+.fa-pantalla .fa-rasgueo .cpd { font-size: clamp(1.1rem, 4.5cqh, 3rem); line-height: 1.1; }
+.fa-pantalla .fa-rasgueo .cpd svg { display: block; margin: 0 auto; width: auto; height: clamp(5.75rem, min(24cqh, 34cqw), 24rem); }
+/* El proyector es negro y el punto, blanco: el número del dedo va en negro. */
+.fa-con-botones .fa-rasgueo .cpd-dedo { fill: #000; }
+.fa-pantalla .fa-pr-compases { display: grid; grid-template-columns: repeat(var(--pr-columnas, 4), minmax(0, 1fr)); gap: 1cqh 1cqw; margin: 2cqh 0; }
+.fa-pantalla .fa-pr-compas { min-width: 0; padding: .6cqh .4rem; }
+.fa-pantalla .fa-pr-compas b { font-size: clamp(1.6rem, min(7.5cqh, 8cqw), 5rem); line-height: 1.1; }
+.fa-pantalla .fa-pr-compas span { font-size: clamp(.9rem, 2.6cqh, 1.6rem); }
+.fa-pantalla .fa-rasgueo .rt-rejilla { display: flex; justify-content: center; }
+.fa-pantalla .fa-rasgueo .rt-svg { flex: none; width: min(100%, calc(clamp(6rem, 29cqh, 26rem) * var(--pr-proporcion, 4))) !important; height: auto; }
 `;
 function estilos() {
   ponerEstilos();
@@ -124,6 +137,20 @@ function estilos() {
 
 function escapar(t) {
   return String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// El dibujo de ritmos sin su columna de la izquierda, con un margen para que la
+// primera raya se vea entera.
+export function recortarEtiqueta(viewBox, margen = 4) {
+  const [x, y, ancho, alto] = viewBox.split(" ").map(Number);
+  const izquierda = GEOMETRIA.ETIQUETA - margen;
+  return [x + izquierda, y, ancho - izquierda + margen, alto];
+}
+
+// Los compases en clase: en una fila hasta ocho; de ahí en adelante, de cuatro en
+// cuatro, como se escribe un blues.
+export function columnas(n) {
+  return n > 8 ? 4 : Math.max(1, n);
 }
 
 function montarRasgueo(el) {
@@ -151,6 +178,16 @@ function montarRasgueo(el) {
   }
   rejilla.innerHTML = svgRitmo(patron);
   const cursor = rejilla.querySelector(".rt-cursor");
+  // En clase sobra la columna «GU · Guitarra / ukelele»: hay una sola voz, y sin
+  // ella las flechas salen el doble de grandes.
+  const pantalla = el.closest(".fa-pantalla");
+  if (pantalla) {
+    const svg = rejilla.querySelector("svg");
+    const v = recortarEtiqueta(svg.getAttribute("viewBox"));
+    svg.setAttribute("viewBox", v.join(" "));
+    el.style.setProperty("--pr-proporcion", (v[2] / v[3]).toFixed(4));
+    el.style.setProperty("--pr-columnas", columnas(datos.grados.length));
+  }
 
   let tonalidad = (selTonalidad && selTonalidad.value) || datos.tonalidad;
   let indice = null;       // la base de acordes, cuando llegue

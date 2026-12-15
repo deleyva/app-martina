@@ -536,6 +536,9 @@ class FichaDePianoTest(TestCase):
         self.assertNotIn("Editar el patrón", html)
         self.assertNotIn("＋ Patrón de piano", html)
         self.assertNotIn("{#", html)
+        # Fase 147: dentro de la caja que ocupa la pantalla, que es la que mide
+        # `patron_piano.js` para hacer las notas lo más grandes posible.
+        self.assertIn('<div class="fa-pantalla fa-con-botones">', html)
 
     # --- C816: en las listas ---
 

@@ -1,12 +1,12 @@
 // Rasgueos de ukelele (fase 132): el catálogo se lee con el analizador de la
 // rejilla, y lo que suena son las notas del diagrama.
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parsearRitmo } from "./ritmos.js";
+import { GEOMETRIA, parsearRitmo } from "./ritmos.js";
 import { analizar, indexar, posicionDeBase } from "./diagramas_acordes.js";
-import { acordesEn, dondeEsta, frecuenciasDe, textoDeRitmo } from "./patron_rasgueo.js";
+import { acordesEn, columnas, dondeEsta, frecuenciasDe, recortarEtiqueta, textoDeRitmo } from "./patron_rasgueo.js";
 
 const RAIZ = join(import.meta.dir, "..", "..", "..", "..");
 const catalogo = JSON.parse(readFileSync(join(RAIZ, "musica", "patrones_rasgueo.json"), "utf8"));
@@ -71,4 +71,20 @@ test("el compás avanza cada vez que se acaba la rejilla y vuelve al primero", (
   expect(dondeEsta(8, 8, 2)).toEqual({ paso: 0, compas: 1 });
   expect(dondeEsta(16, 8, 2)).toEqual({ paso: 0, compas: 0 });
   expect(dondeEsta(5, 4, 0)).toEqual({ paso: 1, compas: 0 });
+});
+
+describe("a pantalla completa (fase 147)", () => {
+  test("sin la columna de la etiqueta, las flechas ocupan casi todo el dibujo", () => {
+    const entero = `0 0 ${GEOMETRIA.ETIQUETA + 4 * GEOMETRIA.CELDA} 80`;
+    const [x, y, ancho, alto] = recortarEtiqueta(entero);
+    expect([y, alto]).toEqual([0, 80]);
+    // Entran las dos rayas de los extremos, la primera y la última.
+    expect(x).toBeLessThan(GEOMETRIA.ETIQUETA);
+    expect(x + ancho).toBeGreaterThan(GEOMETRIA.ETIQUETA + 4 * GEOMETRIA.CELDA);
+    expect((4 * GEOMETRIA.CELDA) / ancho).toBeGreaterThan(0.95);
+  });
+
+  test("los compases van en una fila hasta ocho, y un blues de doce, de cuatro en cuatro", () => {
+    expect([1, 2, 4, 8, 12, 0].map(columnas)).toEqual([1, 2, 4, 8, 4, 1]);
+  });
 });
