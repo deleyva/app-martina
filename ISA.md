@@ -8330,7 +8330,7 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-11 — Probada en local**, en un worktree limpio de `HEAD` con solo estos tres ficheros: el árbol compartido tenía a medias la fase 145 (modelo sin migración), que rompía la base de tests.
 - **2026-12-11 — Desplegada** con Jesús de acuerdo en subir todo lo pendiente (18f2002, 741dff0, 82628dc, la fase 145 y esta). Push a `main`, `deploy-production` sin errores, `incidencias.0012` aplicada. Después, ensayo y movimiento en producción con `production-manage`.
 
-## Fase 147 — Los patrones, a pantalla completa en clase (2026-12-15) · EN LOCAL, SIN DESPLEGAR
+## Fase 147 — Los patrones, a pantalla completa en clase (2026-12-15) · DESPLEGADA EL 2026-12-15 (`aafdaf4`, sin migración) Y COMPROBADA EN PRODUCCIÓN
 
 **Goal (literal de Jesús, 2026-12-15):** «La visualización de los patrones de piano, de ukelele, me sale muy estrecha, muy pequeña. Esto último no es para la skill, pero hay que arreglarlo para las clases.» Y en la reflexión de 3-C-BIL del 14-dic: «No salen a pantalla completa. Se ven en pequeño durante la clase.»
 
@@ -8351,9 +8351,10 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1053** — Sigue sonando y marcando el compás. *Falsador: clic real en «Tocar» en Chrome.* **Cerrado:** piano «Compás 2 de 4» con su compás en azul; ukelele, compás y flecha marcados.
 - [x] **C1054** — En un móvil nada queda más pequeño que antes. *Falsador: marco de 390×844.* **Cerrado:** piano a 0,99 con dos compases por línea y las escalas a uno, como `disposicion()`.
 - [x] **C1055** — Las suites no empeoran. *Falsador: `bun test` y pytest.* **Cerrado:** 237 de JS; 1121 de `musica`, `clases`, `my_library` y `preguntas`.
-- [ ] **C1056** — En producción, la clase de Jesús los enseña grandes. *Falsador: Chrome con su sesión, en `/clases/sessions/281/present/` (ukelele) y `/280/present/` (piano).*
+- [x] **C1056** — En producción, la clase de Jesús los enseña grandes. *Falsador: Chrome con su sesión, en `/clases/sessions/281/present/` (ukelele) y `/284/present/` (piano).* **Cerrado:** a 1470×835, Hey Jude pasa de 337 a 560 px de alto y We Will Rock You se ve entero y centrado, con el número del dedo legible.
 
 ### Log
 
 - **2026-12-15 — Regresión cazada antes de salir:** la primera versión metía también en una pantalla los patrones del móvil (escalas a 0,42) y encogía las tablaturas largas (1,5 → 1,1). Las dos cosas iban contra lo pedido; de ahí «solo crece» y el corte de 560 px.
+- **2026-12-15 — Desplegada** con el «despliega, sí» de Jesús, a las 13:23; a las 13:24 la web ya respondía.
 - **Límite conocido:** con una tableta en vertical, los botones flotantes siguen pudiendo tapar la esquina de algún compás, como antes.
