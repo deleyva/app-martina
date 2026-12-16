@@ -454,7 +454,9 @@ def test_el_trimestre_de_la_sesion_va_arriba(client, profesor, group, marco, pla
     """C369. Encontrado en el navegador: en octubre se ofrecía arriba la 2ª evaluación."""
     from datetime import date
 
-    assert [evaluar.trimestre_de(date(2026, m, 15)) for m in (9, 12, 1, 3, 4, 6)] == [1, 1, 2, 2, 3, 3]
+    # Un curso sin fechas propias va por el calendario.
+    fechas = [date(2030, 9, 15), date(2030, 12, 31), date(2031, 1, 1), date(2031, 3, 31), date(2031, 4, 1), date(2031, 6, 15)]
+    assert [evaluar.trimestre_de(f) for f in fechas] == [1, 1, 2, 2, 3, 3]
 
     segundo = Plan.objects.create(marco=marco, trimestre=2, nombre="Plan 2ª")
     segundo.groups.add(group)
@@ -474,6 +476,24 @@ def test_el_trimestre_de_la_sesion_va_arriba(client, profesor, group, marco, pla
     elemento.session.save()
     html = client.post(reverse("clases:item_evaluable", args=[elemento.pk]), {"instrumento": ""}).content.decode()
     assert "Otros trimestres" not in html and "Solo de la segunda" in html
+
+
+def test_la_segunda_evaluacion_de_2026_empieza_el_1_de_diciembre(client, profesor, group, marco, plan, elemento):
+    """Fase 149. El 15-dic el menú abría la 1ª, ya cerrada, y en 3º FH no quedaba nadie sin nota."""
+    from datetime import date
+
+    fechas = [date(2026, 9, 10), date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 31), date(2027, 1, 8), date(2027, 3, 31), date(2027, 4, 1)]
+    assert [evaluar.trimestre_de(f) for f in fechas] == [1, 1, 2, 2, 2, 2, 3]
+
+    segundo = Plan.objects.create(marco=marco, trimestre=2, nombre="Plan 2ª")
+    segundo.groups.add(group)
+    Instrumento.objects.create(plan=segundo, nombre="Solo de la segunda", abreviatura="S2")
+    elemento.session.date = date(2026, 12, 15)
+    elemento.session.save()
+
+    client.force_login(profesor)
+    html = client.post(reverse("clases:item_evaluable", args=[elemento.pk]), {"instrumento": ""}).content.decode()
+    assert html.index("Solo de la segunda") < html.index("Otros trimestres") < html.index("1ª evaluación")
 
 
 # =============================================================================

@@ -15,7 +15,8 @@ Dos reglas que vienen de antes:
 - Solo cuentan **las sesiones que da el profesor que mira**, como en
   `clases.api._sesiones` y en `lista_marcar`: la lista y sus notas son de quien
   da la clase, y es el único que puede marcarlas para el informe.
-- El trimestre de una sesión es `trimestre_de(fecha)`, el mismo que usa Evaluar.
+- El trimestre de una sesión es `trimestre_de(fecha)`, el mismo que usa Evaluar:
+  va por la fecha real en que empieza cada evaluación (`INICIO_EVALUACIONES`).
 """
 
 from __future__ import annotations

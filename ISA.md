@@ -8373,3 +8373,20 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1057** — El calentamiento sale antes que los ordenamientos aunque se asignara después. *Falsador: pytest.* **Cerrado:** `test_el_calentamiento_va_antes_que_los_ordenamientos`.
 - [x] **C1058** — Las suites no empeoran. **Cerrado:** 1459 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`.
 - [x] **C1059** — En producción, los libros de voz (74-78, y el 79 del coro) están en «Calentamiento» y cada grupo los lista antes que los ordenamientos. *Falsador: leer `/clases/groups/<id>/libros/` con la sesión de Jesús.* **Cerrado el 2026-12-16:** desplegado de 9:20:13 a 9:21:34 (`77eada0`, aplica `clases.0035`); los seis movidos con `POST /clases/libros/<id>/update/` y `seccion=calentamiento`; orden leído por la API en los seis grupos y la página de 3-EG-BIL vista en Chrome. El coro no tiene ordenamientos.
+
+## Fase 149 — La 2ª evaluación empieza cuando empieza (2026-12-16) · EN LOCAL, SIN DESPLEGAR
+
+**Goal (literal de Jesús, 2026-12-16):** «Ayer […] en una clase en la que quería preguntar sobre lecturas rítmicas, no pude porque estaban todos como con nota. Parece que estaba leyendo la lista de los que le faltaban notas del primer trimestre.» · «La 2ª evaluación empezó el 1 de Diciembre» · «fíjalo como fecha de inicio de la segunda evaluación».
+
+**Causa:** `trimestre_de` iba por el calendario (2ª desde enero). Al marcar un elemento como evaluable en diciembre, el menú abría la 1ª y dejaba la 2ª en «Otros trimestres». En la sesión 283 (3-FH, 15-dic) las lecturas quedaron con el instrumento de la 1ª, donde los 22 ya tenían nota; en el de la 2ª había 5.
+
+**Decisiones:**
+- `INICIO_EVALUACIONES` en `calificaciones/evaluar.py`, por curso. En 2026-27, la 2ª empieza el 1-dic-2026. Lo que falte sale del calendario (1-ene y 1-abr). Va en código y no en una tabla: son dos fechas al año y no piden migración ni pantalla.
+- Lo usan tal cual el menú de evaluable, el cuaderno, la API de instrumentos y `asistencia.resumen`: las faltas, los retrasos y el material desde el 1-dic pasan a la 2ª. Es un cálculo al leer; no se reescribe ninguna fila.
+
+### Claims
+
+- [x] **C1060** — El 30-nov-2026 es 1ª y el 1-dic-2026 es 2ª; un curso sin fechas propias sigue por el calendario. *Falsador: pytest.* **Cerrado:** `test_la_segunda_evaluacion_de_2026_empieza_el_1_de_diciembre` y `test_el_trimestre_de_la_sesion_va_arriba`; la primera falla con el código anterior.
+- [x] **C1061** — Las faltas de diciembre de 2026 cuentan en la 2ª. **Cerrado:** `test_las_faltas_de_diciembre_de_2026_cuentan_en_la_segunda`, que también falla con el código anterior.
+- [x] **C1062** — Las suites no empeoran. **Cerrado:** 1461 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`; sin migraciones.
+- [ ] **C1063** — En producción, el menú de una sesión de diciembre abre la 2ª evaluación. *Falsador: Chrome con la sesión de Jesús, en `/clases/sessions/288/edit/`.*

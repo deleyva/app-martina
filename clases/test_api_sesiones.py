@@ -272,7 +272,9 @@ def test_instrumentos_del_grupo_con_el_trimestre_de_la_fecha(client, grupo, clav
         "trimestre": 2, "plan": "2ª evaluación", "actual": True,
         "instrumentos": [{"id": lectura_ritmica.pk, "nombre": "Lectura rítmica", "abreviatura": "L.rít"}],
     }]
-    assert _api(client, "get", f"/grupos/{grupo.pk}/instrumentos?fecha={MANANA}", clave).json()[0]["actual"] is False
+    # En 2026 la 2ª evaluación empieza el 1 de diciembre (fase 149).
+    for fecha, actual in (("2026-11-30", False), ("2026-12-01", True)):
+        assert _api(client, "get", f"/grupos/{grupo.pk}/instrumentos?fecha={fecha}", clave).json()[0]["actual"] is actual
 
 
 def test_un_elemento_entra_ya_evaluable(client, grupo, libros, clave, lectura_ritmica):

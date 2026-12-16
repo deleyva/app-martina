@@ -13,6 +13,7 @@ una columna por ejercicio llenaría el registro de huecos, y con «celda vacía 
 from __future__ import annotations
 
 import random
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -77,16 +78,40 @@ def valor_de_letra(instrumento: Instrumento, letra: str) -> Decimal:
     return Decimal(str(next(o["valor"] for o in ESCALA if o["etiqueta"] == letra)))
 
 
-def trimestre_de(fecha) -> int:
-    """El trimestre escolar de una fecha: septiembre-diciembre 1, enero-marzo 2, el resto 3.
+# Cuándo empieza de verdad cada evaluación, por curso (clave: el año en que
+# empieza el curso). Las dice Jesús. La que falte sale del calendario: la 2ª el
+# 1 de enero y la 3ª el 1 de abril.
+INICIO_EVALUACIONES = {
+    2026: {2: date(2026, 12, 1)},  # dicho por Jesús el 2026-12-16 (fase 149)
+}
 
-    Aproximado a propósito: solo decide qué plan sale ARRIBA al marcar un
-    elemento como evaluable; los demás siguen a un toque. La nota cae siempre
-    en el plan del instrumento elegido, no en el de la fecha.
+
+def inicio_de_evaluaciones(curso: int) -> dict[int, date]:
+    """El primer día de la 2ª y de la 3ª evaluación del curso que empieza en `curso`."""
+    return {
+        2: date(curso + 1, 1, 1),
+        3: date(curso + 1, 4, 1),
+        **INICIO_EVALUACIONES.get(curso, {}),
+    }
+
+
+def trimestre_de(fecha) -> int:
+    """La evaluación a la que pertenece una fecha, según `inicio_de_evaluaciones`.
+
+    Decide dos cosas: qué plan sale ARRIBA al marcar un elemento como evaluable
+    (los demás siguen a un toque, y la nota cae siempre en el plan del
+    instrumento elegido, no en el de la fecha) y en qué evaluación cuentan las
+    faltas, los retrasos y el material de una sesión (`asistencia.resumen`).
+
+    Hasta la fase 149 iba solo por el calendario, y en diciembre, con la 2ª ya
+    empezada, ofrecía la 1ª: en 3º FH salió todo el mundo «con nota».
     """
-    if fecha.month >= 9:
-        return 1
-    return 2 if fecha.month <= 3 else 3
+    inicio = inicio_de_evaluaciones(fecha.year if fecha.month >= 9 else fecha.year - 1)
+    # Una sesión trae `date`; si llega un `datetime`, se compara su día.
+    dia = date(fecha.year, fecha.month, fecha.day)
+    if dia >= inicio[3]:
+        return 3
+    return 2 if dia >= inicio[2] else 1
 
 
 def instrumentos_del_grupo(group, fecha=None) -> list[dict]:

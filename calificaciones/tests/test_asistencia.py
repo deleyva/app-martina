@@ -108,6 +108,18 @@ def test_el_resumen_cuenta_por_trimestre(group, profesor, alumnos):
     assert r["alumnos"][str(bruno.pk)]["1"]["faltas"] == 0
 
 
+def test_las_faltas_de_diciembre_de_2026_cuentan_en_la_segunda(group, profesor, alumnos):
+    """Fase 149: la 2ª evaluación empezó el 1 de diciembre, no en enero."""
+    ana = alumnos[0]
+    for dia in (date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 15)):
+        planos.marcar(_sesion(group, profesor, dia), ana.pk, estado=Asistencia.FALTA)
+
+    r = asistencia.resumen(group, profesor)
+    assert r["clases"] == {"1": 1, "2": 2, "3": 0}
+    assert r["alumnos"][str(ana.pk)]["1"]["informe"]["faltas"] == ["2026-11-30"]
+    assert r["alumnos"][str(ana.pk)]["2"]["informe"]["faltas"] == ["2026-12-01", "2026-12-15"]
+
+
 def test_la_vista_devuelve_el_resumen(client, group, profesor, alumnos):
     s = _sesion(group, profesor, date(2026, 10, 7))
     planos.marcar(s, alumnos[0].pk, estado=Asistencia.FALTA)
