@@ -303,3 +303,6 @@ musica/data/articulos/
 
 # Volcados para subir a un GPT (fase 77); se regeneran con `just exportar-indice`
 exports/
+
+# Claves sueltas (por ejemplo, una clave de sesión de Django): nunca a un repo público
+*.key
