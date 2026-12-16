@@ -8358,3 +8358,18 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-15 — Regresión cazada antes de salir:** la primera versión metía también en una pantalla los patrones del móvil (escalas a 0,42) y encogía las tablaturas largas (1,5 → 1,1). Las dos cosas iban contra lo pedido; de ahí «solo crece» y el corte de 560 px.
 - **2026-12-15 — Desplegada** con el «despliega, sí» de Jesús, a las 13:23; a las 13:24 la web ya respondía.
 - **Límite conocido:** con una tableta en vertical, los botones flotantes siguen pudiendo tapar la esquina de algún compás, como antes.
+
+## Fase 148 — El calentamiento, antes que los ordenamientos (2026-12-16) · EN LOCAL, SIN DESPLEGAR
+
+**Goal (literal de Jesús, 2026-12-16):** «Teoría, si la hay. Lectura rítmica, lectura melódica. Un dictado […], o tests audiométricos, o tests de reconocimiento de intervalos y acordes, es decir, sensorialidad. Luego ya empezamos a cantar: los ejercicios de calentamiento, ordenamientos, ya empezaríamos con las canciones de coro, ukelele o banda. Actualiza la skill y los libros, el orden de los libros, al menos, de los distintos cursos, para que así sea.»
+
+**Decisiones:**
+- El orden de los libros de un grupo sale de su sección (`SECCIONES_CLASE`) y, a igualdad, de cuándo se asignaron. «Entrenamiento auditivo» pasa a «Dictado y reconocimiento», que ya iba antes: hecho en producción el 2026-12-16 en los cinco grupos y en la plantilla de 3º, sin tocar código.
+- Calentamiento y ordenamientos compartían «Sensorialidad» y salían primero los ordenamientos por antigüedad. Sección nueva `calentamiento`, entre `dictado` y `sensorialidad`. No se renombra ninguna: lo que ya se dio en clases cerradas conserva la suya.
+- Migración `clases.0035`: solo cambia las opciones del campo, sin SQL.
+
+### Claims
+
+- [x] **C1057** — El calentamiento sale antes que los ordenamientos aunque se asignara después. *Falsador: pytest.* **Cerrado:** `test_el_calentamiento_va_antes_que_los_ordenamientos`.
+- [x] **C1058** — Las suites no empeoran. **Cerrado:** 1459 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`.
+- [ ] **C1059** — En producción, los libros de voz (74-78, y el 79 del coro) están en «Calentamiento» y cada grupo los lista antes que los ordenamientos. *Falsador: leer `/clases/groups/<id>/libros/` con la sesión de Jesús.* Tras desplegar hay que moverlos: `POST /clases/libros/<id>/update/` con `seccion=calentamiento`.

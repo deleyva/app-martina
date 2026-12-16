@@ -201,6 +201,29 @@ def test_preparar_respeta_el_orden_de_la_clase(db, profesor):
     assert [i.order for i in creados] == [0, 1, 2]
 
 
+def test_el_calentamiento_va_antes_que_los_ordenamientos(profesor):
+    """Fase 148: primero se calienta la voz y luego se cantan los ordenamientos.
+
+    Los ordenamientos se asignan ANTES a propósito: con los dos en la misma
+    sección mandaba la fecha de asignación, y salían delante.
+    """
+    grupo = _grupo()
+    grupo.teachers.add(profesor)
+    for titulo, seccion in [
+        ("Ordenamientos", "sensorialidad"),
+        ("Oido", "dictado"),
+        ("Voz", "calentamiento"),
+        ("Ukelele", "instrumento"),
+        ("Lecturas", "ritmo_melodia"),
+    ]:
+        libro, _ = _libro_con_capitulos(titulo, titulo.lower(), [("C", [titulo.lower() + "1"])])
+        _asignar(grupo, libro, seccion=seccion)
+
+    assert [gb.libro.title for gb in libros_de_grupo.libros_activos(grupo)] == [
+        "Lecturas", "Oido", "Voz", "Ordenamientos", "Ukelele",
+    ]
+
+
 def test_preparar_dos_veces_avanza_pero_nunca_repite(db, profesor):
     """C127. El invariante es que un elemento no entre dos veces en la clase.
 

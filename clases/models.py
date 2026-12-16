@@ -7,8 +7,10 @@ from django.contrib.contenttypes.fields import GenericForeignKey
 from django.urls import reverse
 from django.utils import timezone
 
-# El orden de la clase, y es fijo: teoría, ritmo o melodía, dictado y
-# reconocimiento, sensorialidad, instrumento, canciones.
+# El orden de la clase, y es fijo. Lo dictó Jesús el 2026-12-16 (fase 148).
+# Primero, pensar: teoría, ritmo o melodía, dictado y reconocimiento (aquí van
+# los tests de oído). Después, cantar y tocar: calentamiento, sensorialidad (los
+# ordenamientos, que se cantan), instrumento, canciones.
 #
 # Vive aquí, a nivel de módulo, porque lo usan dos modelos que no pueden verse
 # entre ellos: `ClassSessionItem` se define antes que `GroupBook`. Y vive en UN
@@ -18,6 +20,7 @@ SECCIONES_CLASE = [
     ("teoria", "Teoría"),
     ("ritmo_melodia", "Ritmo o melodía"),
     ("dictado", "Dictado y reconocimiento"),
+    ("calentamiento", "Calentamiento"),
     ("sensorialidad", "Sensorialidad"),
     ("instrumento", "Instrumento"),
     ("cancion", "Canciones"),
@@ -1290,7 +1293,7 @@ class GroupBook(models.Model):
 
     **La sección va aquí y no en cada elemento** (decisión del principal,
     2026-09-08). El orden de la clase es fijo —teoría, ritmo, dictado,
-    sensorialidad, instrumento, canciones—, así que montar una sesión no es
+    calentamiento, sensorialidad, instrumento, canciones—, así que montar una sesión no es
     elegir libros sino elegir qué secciones se tocan hoy: el orden sale solo y
     no hay que recolocarlo nunca.
 
