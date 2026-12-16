@@ -8359,7 +8359,7 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-15 — Desplegada** con el «despliega, sí» de Jesús, a las 13:23; a las 13:24 la web ya respondía.
 - **Límite conocido:** con una tableta en vertical, los botones flotantes siguen pudiendo tapar la esquina de algún compás, como antes.
 
-## Fase 148 — El calentamiento, antes que los ordenamientos (2026-12-16) · EN LOCAL, SIN DESPLEGAR
+## Fase 148 — El calentamiento, antes que los ordenamientos (2026-12-16) · DESPLEGADA
 
 **Goal (literal de Jesús, 2026-12-16):** «Teoría, si la hay. Lectura rítmica, lectura melódica. Un dictado […], o tests audiométricos, o tests de reconocimiento de intervalos y acordes, es decir, sensorialidad. Luego ya empezamos a cantar: los ejercicios de calentamiento, ordenamientos, ya empezaríamos con las canciones de coro, ukelele o banda. Actualiza la skill y los libros, el orden de los libros, al menos, de los distintos cursos, para que así sea.»
 
@@ -8372,4 +8372,4 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 
 - [x] **C1057** — El calentamiento sale antes que los ordenamientos aunque se asignara después. *Falsador: pytest.* **Cerrado:** `test_el_calentamiento_va_antes_que_los_ordenamientos`.
 - [x] **C1058** — Las suites no empeoran. **Cerrado:** 1459 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`.
-- [ ] **C1059** — En producción, los libros de voz (74-78, y el 79 del coro) están en «Calentamiento» y cada grupo los lista antes que los ordenamientos. *Falsador: leer `/clases/groups/<id>/libros/` con la sesión de Jesús.* Tras desplegar hay que moverlos: `POST /clases/libros/<id>/update/` con `seccion=calentamiento`.
+- [x] **C1059** — En producción, los libros de voz (74-78, y el 79 del coro) están en «Calentamiento» y cada grupo los lista antes que los ordenamientos. *Falsador: leer `/clases/groups/<id>/libros/` con la sesión de Jesús.* **Cerrado el 2026-12-16:** desplegado de 9:20:13 a 9:21:34 (`77eada0`, aplica `clases.0035`); los seis movidos con `POST /clases/libros/<id>/update/` y `seccion=calentamiento`; orden leído por la API en los seis grupos y la página de 3-EG-BIL vista en Chrome. El coro no tiene ordenamientos.
