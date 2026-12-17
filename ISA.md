@@ -8374,7 +8374,7 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1058** — Las suites no empeoran. **Cerrado:** 1459 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`.
 - [x] **C1059** — En producción, los libros de voz (74-78, y el 79 del coro) están en «Calentamiento» y cada grupo los lista antes que los ordenamientos. *Falsador: leer `/clases/groups/<id>/libros/` con la sesión de Jesús.* **Cerrado el 2026-12-16:** desplegado de 9:20:13 a 9:21:34 (`77eada0`, aplica `clases.0035`); los seis movidos con `POST /clases/libros/<id>/update/` y `seccion=calentamiento`; orden leído por la API en los seis grupos y la página de 3-EG-BIL vista en Chrome. El coro no tiene ordenamientos.
 
-## Fase 149 — La 2ª evaluación empieza cuando empieza (2026-12-16) · EN LOCAL, SIN DESPLEGAR
+## Fase 149 — La 2ª evaluación empieza cuando empieza (2026-12-16) · DESPLEGADA EL 2026-12-17 Y COMPROBADA EN PRODUCCIÓN
 
 **Goal (literal de Jesús, 2026-12-16):** «Ayer […] en una clase en la que quería preguntar sobre lecturas rítmicas, no pude porque estaban todos como con nota. Parece que estaba leyendo la lista de los que le faltaban notas del primer trimestre.» · «La 2ª evaluación empezó el 1 de Diciembre» · «fíjalo como fecha de inicio de la segunda evaluación».
 
@@ -8389,4 +8389,4 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1060** — El 30-nov-2026 es 1ª y el 1-dic-2026 es 2ª; un curso sin fechas propias sigue por el calendario. *Falsador: pytest.* **Cerrado:** `test_la_segunda_evaluacion_de_2026_empieza_el_1_de_diciembre` y `test_el_trimestre_de_la_sesion_va_arriba`; la primera falla con el código anterior.
 - [x] **C1061** — Las faltas de diciembre de 2026 cuentan en la 2ª. **Cerrado:** `test_las_faltas_de_diciembre_de_2026_cuentan_en_la_segunda`, que también falla con el código anterior.
 - [x] **C1062** — Las suites no empeoran. **Cerrado:** 1461 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`; sin migraciones.
-- [ ] **C1063** — En producción, el menú de una sesión de diciembre abre la 2ª evaluación. *Falsador: Chrome con la sesión de Jesús, en `/clases/sessions/288/edit/`.*
+- [x] **C1063** — En producción, el menú de una sesión de diciembre abre la 2ª evaluación. *Falsador: Chrome con la sesión de Jesús, en `/clases/sessions/288/edit/`.* **Cerrado (2026-12-17, 10:05):** push `77eada0..84dc07b` y `just deploy-production` de 10:02:46 a 10:04:00, exit 0, el servidor en `84dc07b`, sin migraciones. En Chrome, los menús «evaluable» de la sesión 288 abren todos la 2ª evaluación y dejan la 1ª dentro de «Otros trimestres» (leído en el DOM); la captura del menú de la lectura 1 enseña la 2ª con sus nueve instrumentos y «Otros trimestres» plegado. No se eligió nada en el menú.
