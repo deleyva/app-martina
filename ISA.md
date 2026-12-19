@@ -8391,7 +8391,7 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1062** — Las suites no empeoran. **Cerrado:** 1461 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`; sin migraciones.
 - [x] **C1063** — En producción, el menú de una sesión de diciembre abre la 2ª evaluación. *Falsador: Chrome con la sesión de Jesús, en `/clases/sessions/288/edit/`.* **Cerrado (2026-12-17, 10:05):** push `77eada0..84dc07b` y `just deploy-production` de 10:02:46 a 10:04:00, exit 0, el servidor en `84dc07b`, sin migraciones. En Chrome, los menús «evaluable» de la sesión 288 abren todos la 2ª evaluación y dejan la 1ª dentro de «Otros trimestres» (leído en el DOM); la captura del menú de la lectura 1 enseña la 2ª con sus nueve instrumentos y «Otros trimestres» plegado. No se eligió nada en el menú.
 
-## Fase 150 — Volver atrás en una sesión de estudio: corregir la nota, quitarla o descartar (2026-12-19) · EN LOCAL, SIN DESPLEGAR
+## Fase 150 — Volver atrás en una sesión de estudio: corregir la nota, quitarla o descartar (2026-12-19) · DESPLEGADA; FALTA PROBAR CORREGIR Y QUITAR EN PRODUCCIÓN
 
 **Motivo (Jesús):** al ir a descartar con dos toques en la ✕ acababa en «¿Cómo te sale?», y de esa pantalla solo se salía poniendo una nota (Escape no existe en una tableta). Además, volver a un elemento ya valorado y valorarlo otra vez añadía un segundo repaso el mismo día, que FSRS contaba como dos aciertos.
 
@@ -8407,4 +8407,4 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1065** — Quitar la valoración borra solo el repaso de esta sesión y restaura nivel, contador y fecha; no deja tocar lo ajeno. **Cerrado:** los tres `test_anular_repaso_*`.
 - [x] **C1066** — Las suites no empeoran. **Cerrado:** 295 passed en `my_library`; sin migraciones. `test_los_repasos_de_una_tanda_comparten_session_uuid` pasa a valorar dos elementos distintos.
 - [x] **C1067** — En el visor, en local y en Chrome: cancelar no manda nada; valorar, volver y cambiar la nota manda un segundo `log-review` y el resumen cuenta una; quitar deja el elemento sin tachar; descartar desde la pantalla pasa al siguiente con el aviso. **Cerrado (2026-12-19):** recorrido con tres elementos; al terminar, 0 repasos nuevos en la base local.
-- [ ] **C1068** — Lo mismo en producción, con la sesión de Jesús y en la tableta. *Pendiente del despliegue.*
+- [ ] **C1068** — Lo mismo en producción, con la sesión de Jesús y en la tableta. **A medias (2026-12-19):** desplegado `79504a4`, sin migraciones; en Chrome con la sesión de Jesús la pantalla sale con «Cancelar» y «Descartar» y cancelar no manda nada. Corregir, quitar y descartar no se han probado en producción para no escribir en su historial; los prueba él.
