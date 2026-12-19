@@ -157,9 +157,11 @@ def test_los_repasos_de_una_tanda_comparten_session_uuid(client, library_item, u
     session_uuid = uuid.uuid4()
     client.force_login(user)
 
-    for level in ("2", "3"):
+    # Dos elementos, no dos notas al mismo: valorar otra vez el mismo en la
+    # misma sesión corrige la nota en vez de añadir un repaso.
+    for item, level in ((library_item, "2"), (_item(user, "otro-de-la-tanda"), "3")):
         client.post(
-            reverse("my_library:log_review", args=[library_item.pk]),
+            reverse("my_library:log_review", args=[item.pk]),
             {"level": level, "session_uuid": str(session_uuid)},
         )
 
@@ -4860,3 +4862,114 @@ def test_el_publicador_guarda_la_huella_al_crear_la_imagen(db, user):
 
     imagen.refresh_from_db()
     assert imagen.file_hash == esperada
+
+
+# === Volver atrás en la sesión: corregir la nota, quitarla (2026-12-19) ===
+
+
+def _valorar(client, item, nivel, sesion, **extra):
+    return client.post(
+        reverse("my_library:log_review", args=[item.pk]),
+        {"level": str(nivel), "session_uuid": str(sesion), **extra},
+    )
+
+
+def test_valorar_otra_vez_en_la_misma_sesion_corrige_y_no_duplica(
+    client, library_item, user
+):
+    sesion = uuid.uuid4()
+    client.force_login(user)
+
+    _valorar(client, library_item, 4, sesion, duration_seconds="60")
+    _valorar(client, library_item, 1, sesion, duration_seconds="30")
+
+    repaso = ReviewLog.objects.get()
+    assert repaso.proficiency_before == 2  # el de antes de la sesión
+    assert repaso.proficiency_after == 1
+    assert repaso.duration_seconds == 90
+    library_item.refresh_from_db()
+    assert library_item.proficiency_level == 1
+    assert library_item.times_viewed == 1
+
+
+def test_valorar_en_otra_sesion_o_sin_sesion_sigue_siendo_otro_repaso(
+    client, library_item, user
+):
+    client.force_login(user)
+
+    _valorar(client, library_item, 3, uuid.uuid4())
+    _valorar(client, library_item, 4, uuid.uuid4())
+    client.post(reverse("my_library:log_review", args=[library_item.pk]), {"level": "4"})
+    client.post(reverse("my_library:log_review", args=[library_item.pk]), {"level": "4"})
+
+    assert ReviewLog.objects.count() == 4
+
+
+def test_anular_repaso_borra_el_de_esta_sesion_y_devuelve_el_nivel(
+    client, library_item, user
+):
+    client.force_login(user)
+    _valorar(client, library_item, 3, uuid.uuid4())  # otro día: no se toca
+    library_item.refresh_from_db()
+    visto_antes = library_item.last_viewed
+    sesion = uuid.uuid4()
+    _valorar(client, library_item, 0, sesion)
+
+    respuesta = client.post(
+        reverse("my_library:anular_repaso", args=[library_item.pk]),
+        {"session_uuid": str(sesion)},
+    )
+
+    assert respuesta.json() == {"ok": True, "anulado": True, "nivel": 3}
+    assert list(ReviewLog.objects.values_list("proficiency_after", flat=True)) == [3]
+    library_item.refresh_from_db()
+    assert library_item.proficiency_level == 3
+    assert library_item.times_viewed == 1
+    assert library_item.last_viewed is not None
+    assert abs((library_item.last_viewed - visto_antes).total_seconds()) < 5
+
+
+def test_anular_repaso_sin_nada_que_anular_no_toca_nada(client, library_item, user):
+    client.force_login(user)
+    _valorar(client, library_item, 4, uuid.uuid4())
+
+    respuesta = client.post(
+        reverse("my_library:anular_repaso", args=[library_item.pk]),
+        {"session_uuid": str(uuid.uuid4())},
+    )
+
+    assert respuesta.json() == {"ok": True, "anulado": False}
+    assert ReviewLog.objects.count() == 1
+    library_item.refresh_from_db()
+    assert library_item.proficiency_level == 4
+
+
+def test_anular_repaso_no_deja_tocar_la_biblioteca_ajena(
+    client, library_item, user, django_user_model
+):
+    sesion = uuid.uuid4()
+    client.force_login(user)
+    _valorar(client, library_item, 4, sesion)
+    otro = django_user_model.objects.create_user(email="otro-anula@example.com", password="x")
+    client.force_login(otro)
+
+    respuesta = client.post(
+        reverse("my_library:anular_repaso", args=[library_item.pk]),
+        {"session_uuid": str(sesion)},
+    )
+
+    assert respuesta.status_code == 404
+    assert ReviewLog.objects.count() == 1
+
+
+def test_el_visor_deja_cancelar_descartar_y_quitar_la_valoracion(
+    client, library_item, user
+):
+    client.force_login(user)
+    html = client.get(
+        reverse("my_library:study_session") + f"?items={library_item.pk}"
+    ).content.decode()
+
+    assert "cerrarProficiency()" in html
+    assert "descartarDesdeValorar()" in html
+    assert "anular-repaso/" in html

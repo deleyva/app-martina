@@ -38,6 +38,7 @@ urlpatterns = [
     path("study-item/<int:pk>/", views.study_item_content, name="study_item_content"),
     path("mark-viewed/<int:pk>/", views.mark_viewed, name="mark_viewed"),
     path("log-review/<int:pk>/", views.log_review, name="log_review"),
+    path("anular-repaso/<int:pk>/", views.anular_repaso, name="anular_repaso"),
     path("notes/<int:pk>/", views.update_notes, name="update_notes"),
     path("descartar/<int:pk>/", views.descartar_item, name="descartar_item"),
     path("recuperar/<int:pk>/", views.recuperar_item, name="recuperar_item"),

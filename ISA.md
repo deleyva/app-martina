@@ -8390,3 +8390,21 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1061** — Las faltas de diciembre de 2026 cuentan en la 2ª. **Cerrado:** `test_las_faltas_de_diciembre_de_2026_cuentan_en_la_segunda`, que también falla con el código anterior.
 - [x] **C1062** — Las suites no empeoran. **Cerrado:** 1461 passed en `clases`, `my_library`, `preguntas`, `musica` y `calificaciones`; sin migraciones.
 - [x] **C1063** — En producción, el menú de una sesión de diciembre abre la 2ª evaluación. *Falsador: Chrome con la sesión de Jesús, en `/clases/sessions/288/edit/`.* **Cerrado (2026-12-17, 10:05):** push `77eada0..84dc07b` y `just deploy-production` de 10:02:46 a 10:04:00, exit 0, el servidor en `84dc07b`, sin migraciones. En Chrome, los menús «evaluable» de la sesión 288 abren todos la 2ª evaluación y dejan la 1ª dentro de «Otros trimestres» (leído en el DOM); la captura del menú de la lectura 1 enseña la 2ª con sus nueve instrumentos y «Otros trimestres» plegado. No se eligió nada en el menú.
+
+## Fase 150 — Volver atrás en una sesión de estudio: corregir la nota, quitarla o descartar (2026-12-19) · EN LOCAL, SIN DESPLEGAR
+
+**Motivo (Jesús):** al ir a descartar con dos toques en la ✕ acababa en «¿Cómo te sale?», y de esa pantalla solo se salía poniendo una nota (Escape no existe en una tableta). Además, volver a un elemento ya valorado y valorarlo otra vez añadía un segundo repaso el mismo día, que FSRS contaba como dos aciertos.
+
+**Decisiones:**
+- `log_review` con el mismo `session_uuid`, elemento y sección corrige la fila que ya hay (nota nueva, tiempo sumado, `proficiency_before` intacto, `times_viewed` sin tocar). Sin `session_uuid`, o con otro, sigue siendo un repaso nuevo. Es la única excepción a «las filas no se editan»: lo que se corrige es un hecho mal anotado.
+- `anular_repaso` (`/my-library/anular-repaso/<pk>/`) borra el repaso de esta sesión y devuelve la unidad al nivel anterior, el contador y la fecha de último repaso. Los repasos de otros días no se tocan.
+- La pantalla de valorar lleva «Cancelar» (también tocando fuera), «✕ Descartar de mis repasos» (un toque, con el aviso de «Deshacer» de siempre) y, si ya se valoró en esta sesión, la nota marcada y «Quitar mi valoración». Descartar un elemento ya valorado no borra su repaso.
+- De paso: dos toques seguidos en una nota ya no son dos valoraciones, y «¿Cómo te sale?» y «Me lo sé muy bien» llevan tilde.
+
+### Claims
+
+- [x] **C1064** — Valorar dos veces lo mismo en una sesión deja una fila con la última nota; en otra sesión, o sin sesión, son filas distintas. **Cerrado:** `test_valorar_otra_vez_en_la_misma_sesion_corrige_y_no_duplica` y `test_valorar_en_otra_sesion_o_sin_sesion_sigue_siendo_otro_repaso`.
+- [x] **C1065** — Quitar la valoración borra solo el repaso de esta sesión y restaura nivel, contador y fecha; no deja tocar lo ajeno. **Cerrado:** los tres `test_anular_repaso_*`.
+- [x] **C1066** — Las suites no empeoran. **Cerrado:** 295 passed en `my_library`; sin migraciones. `test_los_repasos_de_una_tanda_comparten_session_uuid` pasa a valorar dos elementos distintos.
+- [x] **C1067** — En el visor, en local y en Chrome: cancelar no manda nada; valorar, volver y cambiar la nota manda un segundo `log-review` y el resumen cuenta una; quitar deja el elemento sin tachar; descartar desde la pantalla pasa al siguiente con el aviso. **Cerrado (2026-12-19):** recorrido con tres elementos; al terminar, 0 repasos nuevos en la base local.
+- [ ] **C1068** — Lo mismo en producción, con la sesión de Jesús y en la tableta. *Pendiente del despliegue.*

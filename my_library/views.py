@@ -647,14 +647,33 @@ def log_review(request, pk):
     valorado = seccion or item
     before = valorado.proficiency_level
     after = _parse_level(request.POST.get("level"))
+    session_uuid = _parse_uuid(request.POST.get("session_uuid"))
+
+    duration_raw = request.POST.get("duration_seconds", "")
+    duration_seconds = int(duration_raw) if str(duration_raw).isdigit() else None
+
+    # Volver atrás en la sesión y valorar otra vez CORRIGE la nota, no añade
+    # un repaso: la unidad se practicó una vez. Dos filas el mismo día harían
+    # creer al planificador que salió dos veces (`plazos.plazo_en_dias`).
+    anterior = _repaso_de_esta_sesion(item, seccion, session_uuid)
+    if anterior is not None:
+        if after is not None:
+            valorado.proficiency_level = after
+            valorado.save(update_fields=["proficiency_level"])
+            anterior.proficiency_after = after
+        if duration_seconds is not None:
+            anterior.duration_seconds = min(
+                (anterior.duration_seconds or 0) + duration_seconds,
+                ReviewLog.MAX_DURATION_SECONDS,
+            )
+        anterior.save(update_fields=["proficiency_after", "duration_seconds"])
+        return HttpResponse(status=204)
+
     if after is not None:
         valorado.proficiency_level = after
         valorado.save(update_fields=["proficiency_level"])
 
     item.mark_as_viewed()
-
-    duration_raw = request.POST.get("duration_seconds", "")
-    duration_seconds = int(duration_raw) if str(duration_raw).isdigit() else None
 
     ReviewLog.log(
         item,
@@ -663,10 +682,62 @@ def log_review(request, pk):
         proficiency_before=before,
         proficiency_after=after,
         duration_seconds=duration_seconds,
-        session_uuid=_parse_uuid(request.POST.get("session_uuid")),
+        session_uuid=session_uuid,
     )
 
     return HttpResponse(status=204)
+
+
+def _repaso_de_esta_sesion(item, seccion, session_uuid):
+    """El repaso que esta sesión de estudio ya grabó de la unidad, o None."""
+    if session_uuid is None:
+        return None
+    return (
+        ReviewLog.objects.filter(
+            item=item,
+            section=seccion,
+            session_uuid=session_uuid,
+            source=ReviewLog.SOURCE_STUDY,
+        )
+        .order_by("-reviewed_at")
+        .first()
+    )
+
+
+@login_required
+@require_POST
+def anular_repaso(request, pk):
+    """Quita la valoración que esta sesión le puso a una unidad.
+
+    Para el toque sin querer: se valoró lo que no se quería valorar. Se borra
+    la fila de ESTA sesión y la unidad vuelve al nivel que tenía; los repasos
+    de otros días no se tocan. Sin fila que quitar no hace nada.
+    """
+    item = get_object_or_404(LibraryItem, pk=pk, user=request.user)
+    seccion = None
+    seccion_pk = request.POST.get("section", "")
+    if str(seccion_pk).isdigit():
+        seccion = item.sections.filter(pk=int(seccion_pk)).first()
+
+    repaso = _repaso_de_esta_sesion(
+        item, seccion, _parse_uuid(request.POST.get("session_uuid"))
+    )
+    if repaso is None:
+        return JsonResponse({"ok": True, "anulado": False})
+
+    valorado = seccion or item
+    if repaso.proficiency_before is not None:
+        valorado.proficiency_level = repaso.proficiency_before
+        valorado.save(update_fields=["proficiency_level"])
+    repaso.delete()
+
+    # `mark_as_viewed` contó esta vez: se descuenta, y la fecha vuelve a ser la
+    # del repaso anterior (o ninguna, si este era el primero).
+    previo = item.reviews.order_by("-reviewed_at").first()
+    item.times_viewed = max(item.times_viewed - 1, 0)
+    item.last_viewed = previo.reviewed_at if previo else None
+    item.save(update_fields=["times_viewed", "last_viewed"])
+    return JsonResponse({"ok": True, "anulado": True, "nivel": valorado.proficiency_level})
 
 
 @staff_member_required
