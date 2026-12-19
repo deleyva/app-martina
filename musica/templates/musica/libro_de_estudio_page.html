@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load wagtailcore_tags wagtailimages_tags %}
+{% load wagtailcore_tags wagtailimages_tags static l10n %}
 {% load library_tags %}
 
 {% block title %}{{ page.title }} - IES Martina Bescós{% endblock %}
@@ -49,8 +49,87 @@
     <div class="text-xs uppercase tracking-wide opacity-50 mb-2">
         Capítulos · {{ capitulos|length }}
     </div>
-    <ol class="flex flex-col">
+    {% if estudio %}
+    {% comment %}
+    Fase 152. Para quién se decide y cuántos salen a repasar. Apagar un recorte
+    no lo quita de aquí ni de las clases: solo deja de salir en los repasos.
+    {% endcomment %}
+    <div class="mb-3 rounded-lg bg-base-200 px-3 py-2 text-sm">
+        <div class="flex flex-wrap items-center gap-2">
+            <span>
+                Salen a repasar
+                <strong id="recuento-estudio">{{ estudio.encendidos }}</strong>
+                de {{ estudio.total }} recortes
+            </span>
+            {% if estudio.ambitos %}
+            <span class="opacity-60 ml-auto">Decides</span>
+            <a href="{% pageurl page %}"
+               class="btn btn-xs {% if estudio.group_book %}btn-ghost{% else %}btn-primary{% endif %}">para ti</a>
+            {% for ambito in estudio.ambitos %}
+            <a href="{% pageurl page %}?para={{ ambito.pk|unlocalize }}"
+               class="btn btn-xs {% if estudio.group_book.pk == ambito.pk %}btn-primary{% else %}btn-ghost{% endif %}">
+                {{ ambito.group.name }}{% if ambito.group.es_plantilla %} · plantilla{% endif %}
+            </a>
+            {% endfor %}
+            {% endif %}
+        </div>
+        <p class="text-xs opacity-70 mt-1">
+            {% if estudio.group_book %}
+            Lo que apagues deja de salir en los repasos del alumnado de
+            {{ estudio.group_book.group.name }}. En clase se sigue proponiendo.
+            {% else %}
+            Apaga lo que basta con leer una vez: sigue en el libro, pero no te sale a repasar.
+            {% endif %}
+            Toca una miniatura para verla en grande.
+        </p>
+    </div>
+    {% endif %}
+    <ol id="capitulos-del-libro" class="flex flex-col"
+        data-csrf="{{ csrf_token }}"
+        data-para="{% if estudio.group_book %}{{ estudio.group_book.pk|unlocalize }}{% endif %}">
         {% for capitulo in capitulos %}
+        {% if capitulo.vistazo %}
+        {% comment %}
+        Un capítulo-recorte: miniatura, nombre e interruptor. Los números van
+        con `unlocalize` por lo de siempre: en español `0.3` sale `0,3`.
+        {% endcomment %}
+        <li class="fila-recorte flex items-center gap-3 border-b border-base-300 py-2"
+            data-titulo="{{ capitulo.title }}"
+            data-detalle="{{ capitulo.etiqueta_de_paginas }}"
+            data-pdf="{{ capitulo.vistazo.pdf }}"
+            data-desde="{{ capitulo.vistazo.desde|unlocalize }}"
+            data-hasta="{{ capitulo.vistazo.hasta|unlocalize }}"
+            data-rect="{{ capitulo.vistazo.rect }}"
+            data-visor="{{ capitulo.get_viewer_url }}?back={% pageurl page %}"
+            {% if estudio %}
+            data-url-estudio="{% url 'my_library:alternar_recorte_del_libro' page.pk capitulo.pk %}"
+            data-encendido="{% if capitulo.para_estudiar %}1{% else %}0{% endif %}"
+            {% endif %}>
+            <span class="opacity-40 text-sm w-6 text-right shrink-0">{{ forloop.counter }}</span>
+            <button type="button"
+                    class="js-vistazo js-atenuable relative shrink-0 w-36 h-24 overflow-hidden rounded-md bg-base-300 flex items-center justify-center hover:ring-2 hover:ring-primary {% if estudio and not capitulo.para_estudiar %}opacity-40{% endif %}"
+                    title="Ver «{{ capitulo.title }}» en grande"
+                    aria-label="Ver {{ capitulo.title }} en grande">
+                <span class="text-xl">✂️</span>
+                <canvas class="js-miniatura absolute inset-0 w-full h-full object-cover object-top hidden"></canvas>
+            </button>
+            <a href="{{ capitulo.get_viewer_url }}?back={% pageurl page %}"
+               class="js-atenuable link link-hover flex-1 min-w-0 {% if estudio and not capitulo.para_estudiar %}opacity-40{% endif %}">
+                {{ capitulo.title }}
+                <span class="opacity-60 text-sm ml-1">{{ capitulo.etiqueta_de_paginas }}</span>
+                <span class="js-por-el-grupo badge badge-ghost badge-sm ml-1 {% if not capitulo.apagado_por_el_grupo %}hidden{% endif %}"
+                      title="Tu profesor lo ha dejado fuera de los repasos. Puedes encenderlo para ti.">
+                    apagado en tu grupo
+                </span>
+            </a>
+            {% if estudio %}
+            <input type="checkbox" class="js-estudio toggle toggle-sm toggle-primary shrink-0"
+                   {% if capitulo.para_estudiar %}checked{% endif %}
+                   title="Sale a repasar"
+                   aria-label="{{ capitulo.title }}: sale a repasar">
+            {% endif %}
+        </li>
+        {% else %}
         <li class="flex items-baseline gap-3 border-b border-base-300 py-3">
             <span class="opacity-40 text-sm w-6 text-right">{{ forloop.counter }}</span>
             {% comment %}
@@ -78,8 +157,43 @@
             <a href="{% pageurl capitulo %}" class="link link-hover flex-1">{{ capitulo.title }}</a>
             {% endif %}
         </li>
+        {% endif %}
         {% endfor %}
     </ol>
+
+    {% comment %}
+    El vistazo (fase 152). `<dialog>` nativo y pdf.js pintando aquí mismo, sin
+    `iframe`: un visor metido en un marco se queda con el teclado, y entonces
+    ni Escape ni las flechas llegan a esta página.
+    {% endcomment %}
+    <dialog id="vistazo-recorte" class="modal">
+        <div class="modal-box max-w-none w-[96vw] h-[94vh] p-0 flex flex-col">
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
+                <button type="button" id="vistazo-anterior" class="btn btn-sm btn-ghost"
+                        title="Anterior (←)" aria-label="Anterior">←</button>
+                <button type="button" id="vistazo-siguiente" class="btn btn-sm btn-ghost"
+                        title="Siguiente (→)" aria-label="Siguiente">→</button>
+                <div class="min-w-0 flex-1">
+                    <h3 id="vistazo-titulo" class="font-semibold truncate"></h3>
+                    <div id="vistazo-detalle" class="text-xs opacity-60"></div>
+                </div>
+                {% if estudio %}
+                <label class="flex items-center gap-2 text-sm cursor-pointer shrink-0"
+                       title="Encender o apagar (barra espaciadora)">
+                    <span id="vistazo-estado"></span>
+                    <input type="checkbox" id="vistazo-interruptor" class="toggle toggle-primary">
+                </label>
+                {% endif %}
+                <a id="vistazo-abrir" href="#" class="btn btn-sm btn-ghost shrink-0"
+                   title="Abrir en el visor">⤢</a>
+                <form method="dialog" class="shrink-0">
+                    <button class="btn btn-sm btn-circle btn-ghost" aria-label="Cerrar">✕</button>
+                </form>
+            </div>
+            <div id="vistazo-cuerpo" class="flex-1 overflow-auto bg-base-300 p-2 flex flex-col items-center gap-2"></div>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button aria-label="Cerrar">cerrar</button></form>
+    </dialog>
     {% else %}
     <div class="alert">
         <div>Este libro todavía no tiene capítulos. Añádelos desde el editor.</div>
@@ -88,3 +202,8 @@
 
 </div>
 {% endblock content %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="{% static 'js/recortes_del_libro.js' %}"></script>
+{% endblock extra_js %}

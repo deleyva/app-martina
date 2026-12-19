@@ -1242,3 +1242,66 @@ def students_picker(request):
             "modal_id": request.GET.get("modal_id", ""),
         },
     )
+
+
+@login_required
+@require_POST
+def alternar_recorte_del_libro(request, page_id, recorte_id):
+    """Enciende o apaga un recorte de un libro para el estudio (fase 152).
+
+    Sin `para`, decide el usuario para sí. Con `para=<pk del libro del grupo>`,
+    decide un profesor para ese grupo. Apagar no quita el recorte del libro ni
+    de las clases: solo deja de salir a repasar.
+
+    Devuelve JSON y no un fragmento: el interruptor vive en dos sitios a la vez
+    —la fila y la ventana del vistazo— y los dos se ponen al día con el mismo
+    dato.
+    """
+    from wagtail.models import Page
+
+    from cms.visibilidad import check_page_visibility
+    from my_library import libros
+
+    libro = get_object_or_404(Page.objects.live(), pk=page_id).specific
+    if check_page_visibility(libro, request) is not None:
+        return HttpResponse(status=404)
+
+    capitulos = libros.capitulos_de(libro)
+    recorte = next(
+        (c for c in capitulos if libros._es_recorte(c) and c.pk == recorte_id), None
+    )
+    if recorte is None:
+        return HttpResponse(status=404)
+
+    group_book = None
+    para = request.POST.get("para") or ""
+    if para:
+        from clases.models import GroupBook
+        from martina_bescos_app.users.permisos import es_profesor, grupo_del_profesor
+
+        if not para.isdigit() or not es_profesor(request.user):
+            return HttpResponse(status=404)
+        group_book = get_object_or_404(GroupBook, pk=int(para), libro_id=libro.pk)
+        # 404 si no le da clase, como en el resto de pantallas de grupo.
+        grupo_del_profesor(request.user, group_book.group_id, incluir_plantillas=True)
+
+    libros.anotar_estudio(request.user, libro, capitulos, group_book)
+    quiero = request.POST.get("encendido")
+    quiero = (quiero == "1") if quiero in ("0", "1") else not recorte.para_estudiar
+
+    if group_book is not None:
+        from clases import libros_de_grupo
+
+        libros_de_grupo.fijar_para_estudiar(group_book, recorte, recorte, quiero)
+    else:
+        libros.fijar_estudio(request.user, libro, recorte, quiero)
+
+    encendidos, total = libros.anotar_estudio(request.user, libro, capitulos, group_book)
+    return JsonResponse(
+        {
+            "encendido": recorte.para_estudiar,
+            "apagado_por_el_grupo": recorte.apagado_por_el_grupo,
+            "encendidos": encendidos,
+            "total": total,
+        }
+    )

@@ -1992,7 +1992,86 @@ class LibroDeEstudioPage(Page):
             ),
             None,
         )
+        self._anotar_vistazos(capitulos)
+        contexto.update(self._estudio_de_los_recortes(request, capitulos))
         return contexto
+
+    @staticmethod
+    def _anotar_vistazos(capitulos):
+        """Le cuelga a cada capítulo-recorte lo que hace falta para pintarlo
+        en miniatura y en la ventana del vistazo (fase 152).
+
+        Es lo mismo que le pasa Django al visor grande —`get_pdf_url` y
+        `rango_para_el_visor`—, pero resuelto de una vez: preguntar recorte a
+        recorte si su documento está restringido son dos consultas por fila, y
+        un libro troceado pasa de sesenta.
+        """
+        from wagtail.documents import get_document_model
+
+        recortes = [c for c in capitulos if hasattr(c, "rango_paginas")]
+        if not recortes:
+            return
+        ids = {r.documento_id for r in recortes}
+        documentos = get_document_model().objects.in_bulk(ids)
+        restringidos = set(
+            DocumentoRestringido.objects.filter(
+                documento_id__in=ids, solo_por_recorte=True
+            ).values_list("documento_id", flat=True)
+        )
+        for recorte in recortes:
+            documento = documentos.get(recorte.documento_id)
+            desde, hasta = recorte.rango_paginas
+            if recorte.documento_id in restringidos:
+                url = reverse("musica:pdf_del_recorte", args=[recorte.pk])
+                desde, hasta = 1, hasta - desde + 1
+            else:
+                url = documento.url if documento is not None and documento.file else ""
+            recorte.vistazo = {
+                "pdf": url,
+                "desde": desde,
+                "hasta": hasta,
+                "rect": ",".join(str(v) for v in recorte.rect) if recorte.rect else "",
+            }
+
+    def _estudio_de_los_recortes(self, request, capitulos):
+        """Qué recortes salen a repasar, y para quién se está decidiendo (fase 152).
+
+        Un visitante sin sesión ve las miniaturas y nada más. Con sesión, cada
+        uno decide para sí; el profesorado puede además elegir uno de sus
+        grupos que llevan este libro (`?para=<pk del libro del grupo>`).
+        """
+        from martina_bescos_app.users.permisos import es_profesor
+        from my_library import libros
+
+        user = getattr(request, "user", None)
+        if self.pk is None or not getattr(user, "is_authenticated", False):
+            return {"estudio": None}
+
+        ambitos, group_book = [], None
+        if es_profesor(user):
+            from clases.models import GroupBook
+
+            # Por la FK y no por `Group.objects`: así salen también las
+            # plantillas de nivel, que es donde se decide para varios grupos.
+            ambitos = list(
+                GroupBook.objects.filter(libro_id=self.pk, group__teachers=user)
+                .select_related("group")
+                .order_by("group__es_plantilla", "group__name")
+            )
+            para = request.GET.get("para") or ""
+            group_book = next((a for a in ambitos if str(a.pk) == para), None)
+
+        encendidos, total = libros.anotar_estudio(user, self, capitulos, group_book)
+        if not total:
+            return {"estudio": None}
+        return {
+            "estudio": {
+                "ambitos": ambitos,
+                "group_book": group_book,
+                "encendidos": encendidos,
+                "total": total,
+            }
+        }
 
     def paginas_referenciadas(self):
         """Los capitulos del libro, en el orden de los bloques.

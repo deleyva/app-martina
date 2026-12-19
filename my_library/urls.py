@@ -45,6 +45,11 @@ urlpatterns = [
     path("favorito/<int:pk>/", views.marcar_favorito, name="marcar_favorito"),
     path("contexto/<int:pk>/", views.contexto_item, name="contexto_item"),
     path("objetivo/<int:page_id>/", views.alternar_objetivo, name="alternar_objetivo"),
+    path(
+        "libro/<int:page_id>/recorte/<int:recorte_id>/estudio/",
+        views.alternar_recorte_del_libro,
+        name="alternar_recorte_del_libro",
+    ),
     path("secciones/<int:pk>/crear/", views.crear_seccion, name="crear_seccion"),
     path("secciones/<int:pk>/borrar/", views.borrar_seccion, name="borrar_seccion"),
     path("shared-note/<int:pk>/", views.update_shared_note, name="update_shared_note"),

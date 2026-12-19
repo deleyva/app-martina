@@ -1573,6 +1573,19 @@ class GroupBookItem(models.Model):
         verbose_name="Baja a las bibliotecas del alumnado",
     )
 
+    # Si este elemento entra en el ESTUDIO del alumnado del grupo (fase 152).
+    #
+    # No es `incluido`: apagar aquí no lo saca de las clases. Es para lo que
+    # se lee una vez y ya está —la teoría de un libro troceado—, que en clase
+    # hace falta y en la cola de repasos estorba. Apagado, el objetivo que un
+    # alumno se ponga sobre el libro se lo salta y la casita no lo baja. Es
+    # el defecto del grupo: cada alumno puede encenderlo para sí.
+    para_estudiar = models.BooleanField(
+        default=True,
+        verbose_name="Entra en el estudio del alumnado",
+        help_text="Desmarcado: se ve en clase, pero no sale a repasar",
+    )
+
     # Hasta dónde ha llegado ESTE grupo con ESTE elemento (fase 93): las claves
     # de la escalera del libro que ya se han trabajado. Vive aquí porque esta
     # ya es la fila de «lo que el grupo ha hecho con un elemento». Cuando

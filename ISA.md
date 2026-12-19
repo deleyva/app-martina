@@ -8437,3 +8437,40 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1077** — La compresión arranca en producción. **Encontrado al desplegar:** el primer clip se quedó «pendiente»; con `ATOMIC_REQUESTS` la tarea se encolaba dentro de la transacción y Huey no encontraba la fila. En local no se ve porque las tareas corren dentro de la petición. **Cerrado:** `9e98e58` la encola con `transaction.on_commit` (`test_la_compresion_se_encola_al_confirmar_y_no_antes`); redesplegado, un clip webm de 640×480 quedó en mp4 y «listo» en menos de 30 s.
 - [x] **C1078** — Guía en `/ayuda/`: «Vídeos de cada parte en la letra con acordes, e invitar a alguien a un libro», `HelpGuidePage` 1111, seis pasos, cuatro capturas (canción inventada en local) y un aviso final sin número. **Cerrado:** script por `run --rm -T` vía ssh, ensayado antes en local en una transacción deshecha; en Chrome con la sesión de Jesús aparece en el índice con «6 pasos» y la página pinta los pasos con sus capturas (vistos el 1 y el 2).
 - **De paso:** la letra del capítulo 469 no se pintaba en producción (dos `\` en las notas del riff, que en ChordPro son un escape) y, sin letra pintada, tampoco hay vídeos. Corregida en el borrador y republicada; las otras 30 letras del libro 488 se leen bien (`ChordPro.parsear` sobre cada una desde Chrome).
+
+## Fase 152 — Encender y apagar recortes para el estudio, con miniatura y vistazo en la página del libro (2026-12-19) · HECHA EN LOCAL; SIN SUBIR NI DESPLEGAR (migración `clases.0036`)
+
+**Motivo (Jesús, literal):** «me gustaría poder encender y apagar recortes. Es decir, hay recortes que has hecho automáticamente, que son teoría, que en realidad, con que se lean una vez, pues ya está, pero no los quiero como recortes de estudio. y que sea encendido y apagado fuera por usuario, o, si añade recortes un profesor en su grupo, que sea por grupo. La página principal de un libro de recortes, donde se ven todos los recortes: me gustaría tener una pequeña previsualización de cada recorte para saber de qué va, con un visor que pudiera abrirlo como pop-up para poder visualizarlo rápidamente y decidir si se queda o no (es decir, si se activa o desactiva).»
+
+**Decisiones:**
+- **Apagado no es «fuera de clase».** Un recorte apagado se sigue viendo en el libro y se sigue proponiendo en clase; lo que deja de hacer es entrar en el estudio (la cola de repasos). Por eso el grupo no reutiliza `GroupBookItem.incluido`, que saca el elemento de las clases: lleva un campo nuevo, `para_estudiar`.
+- **Por usuario:** la lápida que ya existe (`LibraryItem.descartado`). Apagar un recorte que aún no ha salido crea la fila descartada; encenderlo la borra si está intacta (y vuelve a tocar cuando le llegue el turno en el libro) o le quita el descarte si tiene historial.
+- **Por grupo:** `para_estudiar=False` en la fila de excepción del libro del grupo (o de la plantilla de nivel, y viaja al «enviar»). Para el alumnado de ese grupo es el defecto: su objetivo sobre el libro se lo salta y la casita no lo baja. Cada alumno puede encenderlo para sí.
+- **Página del libro:** cada capítulo-recorte lleva miniatura, interruptor y un vistazo en ventana (`<dialog>` con pdf.js, sin `iframe` para no perder el teclado): flechas para pasar al anterior y al siguiente, espacio para encender o apagar. El profesorado elige arriba para quién decide: «Para mí» o uno de sus grupos con ese libro.
+
+**Migración:** `clases.0036` añade `GroupBookItem.para_estudiar` (booleano, por defecto verdadero). No toca datos.
+
+### Claims
+
+- [x] **C1077** — Apagar un recorte para mí hace que mi objetivo sobre el libro no lo ofrezca; encenderlo lo devuelve a su sitio si estaba intacto y no borra historial si lo tenía. **Falsador:** tests de `my_library` sobre `candidatos_del_objetivo` tras apagar y encender. **Cerrado:** `test_apagar_un_recorte_lo_saca_de_mi_cola_y_de_nada_mas`, `test_encender_un_recorte_intacto_lo_devuelve_a_su_sitio`, `test_apagar_y_encender_no_borra_repasos`.
+- [x] **C1078** — Apagar un recorte para un grupo: el objetivo del alumnado matriculado se lo salta, la casita no lo baja, y `siguientes` (la propuesta de clase) lo sigue ofreciendo. Un alumno puede encenderlo para sí. **Falsador:** tests de `clases` y `my_library`. **Cerrado:** `test_lo_apagado_en_el_grupo_no_sale_en_la_cola_del_alumnado`, `…_se_sigue_proponiendo_en_clase`, `test_la_casita_no_baja_lo_apagado_para_el_estudio`, `test_el_alumno_puede_encender_para_si_lo_que_apago_su_grupo`.
+- [x] **C1079** — Solo decide por un grupo quien le da clase; un alumno no puede, y nadie toca un recorte que no es de ese libro. **Falsador:** tests de la vista (404/403). **Cerrado:** `test_un_alumno_no_decide_por_su_grupo`, `test_un_profesor_no_decide_por_el_grupo_de_otro`, `test_no_se_toca_un_recorte_que_no_es_de_ese_libro`.
+- [x] **C1080** — «Enviar» una plantilla lleva `para_estudiar` a los grupos y el aviso de retoques lo cuenta. **Falsador:** tests de `enviar` y `retoques_que_pisa`. **Cerrado:** `test_enviar_lleva_lo_apagado_y_el_aviso_lo_cuenta`.
+- [x] **C1081** — En la página del libro, en Chrome y en local: cada recorte se ve en miniatura; el vistazo se abre, pasa con las flechas y enciende o apaga con el espacio; el interruptor de la fila y el de la ventana dicen lo mismo, y el estado sobrevive a recargar. **Falsador:** capturas vistas. **Cerrado (2026-12-19):** en Chrome y en local, con «A World of Sounds A» (73 recortes): miniaturas pintadas; el vistazo abre la página en grande; → pasó del 2 al 3 y el espacio lo apagó (fila atenuada, «72 de 73»); tras recargar seguía apagado; el interruptor de la fila lo volvió a encender. En «1-G-BIL» apagar el primero dejó 72 y «para ti» siguió en 73. Las teclas no llegaban con el foco en el `body`: ahora se escuchan en el documento.
+- [x] **C1082** — Las suites no empeoran. **Falsador:** `my_library`, `clases` y `musica` con los mismos fallos que antes de la fase. **Cerrado:** 1003 passed, 0 failed (23 nuevos en `clases/test_recortes_para_estudiar.py`).
+
+### Anti-claims
+
+- Apagar un recorte NO lo quita de las clases ni de la página del libro.
+- Apagar o encender NO borra repasos ni notas de nadie.
+- Un libro sin tocar sigue siendo cero filas en `GroupBookItem` y cero en `LibraryItem`.
+
+### Out of Scope
+
+- Los capítulos que son páginas (canciones, fichas): aportan varios medios y se siguen apagando medio a medio, como hasta ahora.
+- El interruptor nuevo en la pantalla «Elegir elementos» del grupo: se decide desde la página del libro.
+
+### Log
+
+- **2026-12-19, estado al cortar la sesión (límite de uso):** código, migración `clases.0036` (aplicada solo en local) y 23 tests nuevos en `clases/test_recortes_para_estudiar.py`, todos en verde; `my_library`, `clases` y `musica`: 1003 passed, 0 failed. Con eso quedan respaldados por tests C1077, C1078, C1079, C1080 y C1082, **sin marcar todavía**. **C1081 sin comprobar:** falta reiniciar Django en local y recorrer la página en Chrome (miniaturas, vistazo, flechas, espacio, recarga). Sin commit, sin subir, sin desplegar. `output.css` recompilado en local.
+- **2026-12-19, más tarde:** comprobado en Chrome (C1081) y commit local. Pendiente: subir y desplegar con el visto bueno de Jesús; el despliegue aplica `clases.0036`. En producción faltará mirar las miniaturas con el PDF real y desde la tableta.

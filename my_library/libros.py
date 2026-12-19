@@ -266,10 +266,17 @@ def meter_libro(user, libro):
     """
     creados = ya_estaban = 0
     por_referencia = _por_referencia(libro)
+    # Lo que su grupo apagó para el estudio no entra de golpe (fase 152), salvo
+    # que ya tenga fila: entonces es que lo encendió para sí.
+    apagados = _apagados_por_el_grupo(user, libro)
+    con_fila = _ya_vistos(user, libro) if apagados else set()
     for capitulo, objeto in material_del_libro(libro):
+        tipo = ContentType.objects.get_for_model(objeto)
+        if (tipo.pk, objeto.pk) in apagados and (tipo.pk, objeto.pk) not in con_fila:
+            continue
         _, creado = LibraryItem.objects.get_or_create(
             user=user,
-            content_type=ContentType.objects.get_for_model(objeto),
+            content_type=tipo,
             object_id=objeto.pk,
             defaults={
                 # `source_page` es FK a `Page`: un capítulo-recorte no cabe ahí.
@@ -393,6 +400,9 @@ def candidatos_del_objetivo(user, libro, cuantos):
     su propio recorrido, acabarían discrepando.
     """
     vistos = _ya_vistos(user, libro)
+    # Lo que el grupo del alumno apagó para el estudio (fase 152). Se salta SIN
+    # crearle fila: si mañana el profesor lo enciende, vuelve a tocar.
+    apagados = _apagados_por_el_grupo(user, libro)
     huellas = None  # se calculan con el primer fichero candidato
     salida = []
     # El índice de la enumeración COMPLETA es el ordinal: cuenta también lo que
@@ -403,6 +413,8 @@ def candidatos_del_objetivo(user, libro, cuantos):
             break
         tipo = ContentType.objects.get_for_model(objeto)
         if (tipo.pk, objeto.pk) in vistos:
+            continue
+        if (tipo.pk, objeto.pk) in apagados:
             continue
         vistos.add((tipo.pk, objeto.pk))
         # Una copia exacta de algo que ya tiene fila no se ofrece (fase 104).
@@ -417,6 +429,160 @@ def candidatos_del_objetivo(user, libro, cuantos):
             huellas.add((tipo.pk, huella))
         salida.append((capitulo, objeto, tipo, n))
     return salida
+
+
+def _apagados_por_el_grupo(user, libro):
+    """Lo que los grupos de este usuario han apagado para el estudio.
+
+    Import perezoso: `clases` depende de `my_library` y no al revés, y esta es
+    la única pregunta que la biblioteca le hace a los grupos.
+    """
+    from clases.libros_de_grupo import apagados_para_estudiar
+
+    return apagados_para_estudiar(user, libro)
+
+
+# === ENCENDER Y APAGAR RECORTES PARA EL ESTUDIO (fase 152) ===
+#
+# Un recorte de teoría se lee una vez y ya está: tiene que seguir en el libro
+# y en las clases, pero no en la cola de repasos. «Apagado» significa eso y
+# nada más.
+#
+# Por usuario no hace falta nada nuevo: es la lápida de siempre
+# (`LibraryItem.descartado`), puesta ANTES de que el objetivo llegue a ofrecer
+# el recorte. Por grupo es `GroupBookItem.para_estudiar`, que para el alumnado
+# hace de defecto.
+
+
+def recortes_de(libro, capitulos=None):
+    """`[(orden, recorte)]` de los capítulos-recorte, con su sitio en el libro.
+
+    El orden es el índice en el material COMPLETO, el mismo ordinal que usa
+    `candidatos_del_objetivo`: una lápida creada aquí y luego recuperada cae
+    en el mismo sitio que si la hubiera creado la cola.
+    """
+    if capitulos is None:
+        capitulos = capitulos_de(libro)
+    salida, n = [], 0
+    for capitulo in capitulos:
+        if _es_recorte(capitulo):
+            salida.append((n, capitulo))
+            n += 1
+        else:
+            n += len(material_de(capitulo))
+    return salida
+
+
+def anotar_estudio(user, libro, capitulos, group_book=None):
+    """Le cuelga a cada capítulo-recorte si está encendido, y devuelve
+    `(encendidos, total)`.
+
+    Deja en cada recorte `para_estudiar` y `apagado_por_el_grupo` (apagado
+    por su profesor y no por él: la página lo dice, porque un interruptor que
+    aparece apagado sin haberlo tocado desconcierta).
+
+    Con `group_book` se mira lo que dice ESE grupo; sin él, lo que vale para
+    el usuario: su fila si la tiene, y si no el defecto de sus grupos.
+    """
+    # Sin `recortes_de`: ese cuenta el material de los capítulos-página, que
+    # es parsear su cuerpo, y aquí se pasa en cada visita a la página.
+    recortes = [c for c in capitulos if _es_recorte(c)]
+    if not recortes:
+        return 0, 0
+    tipo = ContentType.objects.get_for_model(recortes[0])
+
+    if group_book is not None:
+        apagados = set(
+            group_book.items.filter(
+                content_type=tipo, para_estudiar=False
+            ).values_list("object_id", flat=True)
+        )
+        for recorte in recortes:
+            recorte.para_estudiar = recorte.pk not in apagados
+            recorte.apagado_por_el_grupo = False
+    else:
+        propias = {}
+        if getattr(user, "is_authenticated", False):
+            propias = dict(
+                LibraryItem.objects.filter(
+                    user=user, content_type=tipo, object_id__in=[r.pk for r in recortes]
+                ).values_list("object_id", "descartado")
+            )
+        del_grupo = {pk for t, pk in _apagados_por_el_grupo(user, libro) if t == tipo.pk}
+        for recorte in recortes:
+            if recorte.pk in propias:
+                recorte.para_estudiar = not propias[recorte.pk]
+                recorte.apagado_por_el_grupo = False
+            else:
+                recorte.para_estudiar = recorte.pk not in del_grupo
+                recorte.apagado_por_el_grupo = recorte.pk in del_grupo
+
+    return sum(1 for r in recortes if r.para_estudiar), len(recortes)
+
+
+def _intacto(item):
+    """Una fila que nadie ha usado: se puede borrar sin perder nada."""
+    return (
+        item.times_viewed == 0
+        and not item.favorite
+        and not item.notes
+        and not item.reviews.exists()
+        and not item.sections.exists()
+    )
+
+
+def fijar_estudio(user, libro, recorte, quiero):
+    """Enciende o apaga un recorte del libro PARA ESTE USUARIO.
+
+    Apagar es poner la lápida, exista ya la fila o no. Encender tiene tres
+    caminos, y el orden importa:
+
+    - Su grupo lo tiene apagado: hace falta una fila viva que diga «yo sí».
+    - Hay lápida intacta: se borra, y el recorte vuelve a ser uno más del
+      libro, que saldrá cuando le toque. Dejarla viva lo metería en la cola
+      hoy mismo, saltándose el orden.
+    - Hay lápida con historial: se le quita el descarte y no se borra nada.
+    """
+    tipo = ContentType.objects.get_for_model(recorte)
+    item = LibraryItem.objects.filter(
+        user=user, content_type=tipo, object_id=recorte.pk
+    ).first()
+
+    if not quiero:
+        if item is None:
+            orden = next((n for n, r in recortes_de(libro) if r.pk == recorte.pk), 0)
+            LibraryItem.objects.create(
+                user=user,
+                content_type=tipo,
+                object_id=recorte.pk,
+                libro=libro if _por_referencia(libro) else None,
+                orden=orden,
+                descartado=True,
+            )
+        elif not item.descartado:
+            item.descartado = True
+            item.save(update_fields=["descartado"])
+        return
+
+    apagado_por_el_grupo = (tipo.pk, recorte.pk) in _apagados_por_el_grupo(user, libro)
+    if item is None:
+        if apagado_por_el_grupo:
+            orden = next((n for n, r in recortes_de(libro) if r.pk == recorte.pk), 0)
+            LibraryItem.objects.create(
+                user=user,
+                content_type=tipo,
+                object_id=recorte.pk,
+                libro=libro if _por_referencia(libro) else None,
+                orden=orden,
+            )
+        return
+    if not item.descartado:
+        return
+    if _intacto(item) and not apagado_por_el_grupo:
+        item.delete()
+    else:
+        item.descartado = False
+        item.save(update_fields=["descartado"])
 
 
 def _huella(objeto):

@@ -556,7 +556,9 @@ def bajar_a_las_bibliotecas(session_item, group_book_item):
     """
     from my_library.models import LibraryItem
 
-    if not group_book_item.a_casa:
+    # Lo apagado para el estudio no baja aunque lleve la casita (fase 152):
+    # «no sale a repasar» es justo lo que dice ese interruptor.
+    if not group_book_item.a_casa or not group_book_item.para_estudiar:
         return 0
 
     alumnos = alumnado_de(session_item.session.group)
@@ -691,6 +693,43 @@ def sincronizar_a_casa(group_book_item):
     if group_book_item.a_casa:
         return bajar_a_las_bibliotecas(en_clase, group_book_item)
     return subir_de_las_bibliotecas(en_clase, group_book_item)
+
+
+def apagados_para_estudiar(user, libro):
+    """{(content_type_id, object_id)} de lo que los grupos de este alumno han
+    apagado para el estudio en este libro (fase 152).
+
+    Es el defecto que hereda el alumnado: lo que su profesor dijo que no sale a
+    repasar. Solo cuentan las matrículas activas, y una plantilla de nivel no
+    tiene alumnos, así que nunca sale aquí.
+    """
+    if not getattr(user, "is_authenticated", False) or libro is None or libro.pk is None:
+        return set()
+    return set(
+        GroupBookItem.objects.filter(
+            group_book__libro_id=libro.pk,
+            group_book__group__enrollments__user=user,
+            group_book__group__enrollments__is_active=True,
+            para_estudiar=False,
+        ).values_list("content_type_id", "object_id")
+    )
+
+
+def fijar_para_estudiar(group_book, objeto, capitulo, quiero):
+    """Enciende o apaga un elemento para el estudio del grupo.
+
+    Como `_aplicar_incluido`: lo que ya está como toca no escribe nada, y así
+    un libro sin tocar sigue siendo cero filas.
+    """
+    tipo, pk = _clave(objeto)
+    fila = GroupBookItem.objects.filter(
+        group_book=group_book, content_type=tipo, object_id=pk
+    ).first()
+    actual = fila.para_estudiar if fila else True
+    if actual == quiero:
+        return False
+    excepcion(group_book, objeto, capitulo=capitulo, para_estudiar=quiero)
+    return True
 
 
 def marcar_tratado(session_item, valor, saltos=1):
@@ -864,11 +903,16 @@ def _lo_que_dice_para(plano, clave):
     enviar dejara al grupo a medio camino entre la plantilla y lo que tenía.
     """
     fila = plano.get(clave)
-    return (fila.incluido, fila.orden) if fila else (True, None)
+    return _decisiones(fila) if fila else DEFECTO
+
+
+def _decisiones(fila):
+    """Lo que VIAJA al enviar: incluido, orden y si entra en el estudio."""
+    return (fila.incluido, fila.orden, fila.para_estudiar)
 
 
 # Lo que dice un libro sobre un elemento del que no guarda nada.
-DEFECTO = (True, None)
+DEFECTO = (True, None, True)
 
 
 def retoques_que_pisa(plantilla_book, destino_book):
@@ -890,7 +934,7 @@ def retoques_que_pisa(plantilla_book, destino_book):
     de_plantilla = _plano(plantilla_book)
     n = 0
     for clave, fila in _plano(destino_book).items():
-        suyo = (fila.incluido, fila.orden)
+        suyo = _decisiones(fila)
         if suyo == DEFECTO:
             continue
         if suyo != _lo_que_dice_para(de_plantilla, clave):
@@ -943,6 +987,7 @@ def _copiar_elementos(plantilla_book, destino):
             )
         fila.incluido = modelo.incluido
         fila.orden = modelo.orden
+        fila.para_estudiar = modelo.para_estudiar
         fila.save()
 
     # Lo que el grupo había tocado y la plantilla no menciona vuelve al defecto.
@@ -957,4 +1002,5 @@ def _copiar_elementos(plantilla_book, destino):
         else:
             fila.incluido = True
             fila.orden = None
-            fila.save(update_fields=["incluido", "orden"])
+            fila.para_estudiar = True
+            fila.save(update_fields=["incluido", "orden", "para_estudiar"])
