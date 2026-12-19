@@ -135,10 +135,15 @@ def video_subir(request, page_id):
         video.archivo.save(archivo.name, archivo, save=False)
     video.save()
     if archivo:
+        from django.db import transaction
+
         from musica.tasks import comprimir_video_de_renglon
 
-        comprimir_video_de_renglon(video.pk)
-        video.refresh_from_db()
+        # Al confirmar, no antes: las peticiones van en una transacción
+        # (`ATOMIC_REQUESTS`) y Huey, que es otro proceso, buscaba un vídeo que
+        # aún no estaba en la base y lo dejaba «pendiente» para siempre
+        # (2026-12-19, primera subida en producción).
+        transaction.on_commit(lambda: comprimir_video_de_renglon(video.pk))
     return JsonResponse(video.a_json(request.user, _puede_gestionar(page, request.user)), status=201)
 
 

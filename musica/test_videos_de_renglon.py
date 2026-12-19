@@ -77,8 +77,11 @@ class VideosDeRenglonTest(TestCase):
         cuerpo.update(datos)
         if "archivo" not in cuerpo and "enlace" not in cuerpo:
             cuerpo["archivo"] = mp4()
+        # La compresión se encola al confirmar la transacción: aquí se ejecuta
+        # al salir del bloque, como pasará en producción tras la respuesta.
         with mock.patch.object(tasks, "comprimir", return_value="no hay ffmpeg en los tests"):
-            return self.client.post(reverse("musica:video_subir", args=[self.cancion.pk]), cuerpo)
+            with self.captureOnCommitCallbacks(execute=True):
+                return self.client.post(reverse("musica:video_subir", args=[self.cancion.pk]), cuerpo)
 
     # ── Quién ve el libro ──
 
@@ -215,6 +218,21 @@ class VideosDeRenglonTest(TestCase):
         self.assertEqual(respuesta.json()["etiqueta"], "guitarra 2")
         self.assertEqual(respuesta.json()["estado"], "listo")
 
+    def test_la_compresion_se_encola_al_confirmar_y_no_antes(self):
+        """Huey es otro proceso: antes del commit no encontraría el vídeo."""
+        self.client.force_login(self.quique)
+        with mock.patch("musica.tasks.comprimir_video_de_renglon") as tarea:
+            with self.captureOnCommitCallbacks(execute=False) as pendientes:
+                respuesta = self.client.post(
+                    reverse("musica:video_subir", args=[self.cancion.pk]),
+                    {"etiqueta": "Guitarra 1", "texto": "x", "ocurrencia": "0", "indice": "0", "archivo": mp4()},
+                )
+            self.assertEqual(respuesta.json()["estado"], "pendiente")
+            tarea.assert_not_called()
+            self.assertEqual(len(pendientes), 1)
+            pendientes[0]()
+            tarea.assert_called_once_with(respuesta.json()["id"])
+
     def test_la_lista_trae_videos_etiquetas_y_permisos(self):
         self.client.force_login(self.quique)
         self.subir(etiqueta="Bajo")
@@ -300,7 +318,7 @@ class VideosDeRenglonTest(TestCase):
     def test_si_comprimir_falla_el_original_se_queda_y_se_sigue_viendo(self):
         self.client.force_login(self.quique)
         datos = self.subir().json()
-        self.assertEqual(datos["estado"], "fallido")
+        self.assertEqual(VideoDeRenglon.objects.get(pk=datos["id"]).estado, VideoDeRenglon.FALLIDO)
         self.assertEqual(self.get(datos["ver"]).status_code, 200)
 
     def test_la_orden_de_ffmpeg_es_la_ligera(self):
