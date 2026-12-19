@@ -202,5 +202,84 @@ when the book is a music library descendant.
     </div>
     {% endif %}
 
+    {% comment %}
+    Invitados (fase 151). Solo la ve el dueño del libro: reparte la llave. Un
+    invitado ve el libro y sus capítulos y puede subir vídeos a las letras.
+    {% endcomment %}
+    {% if puede_invitar %}
+    <section id="invitados" class="card bg-base-100 border border-base-300 mt-10">
+        <div class="card-body p-4 gap-3">
+            <h2 class="card-title text-base">👥 Invitados a este libro</h2>
+            <p class="text-sm text-base-content/70">
+                Ven el libro y sus canciones, y pueden subir vídeos de cómo tocan su parte.
+                No editan nada más. A quien no es del centro se le crea una cuenta que solo abre este libro.
+            </p>
+            <ul id="invitados-lista" class="text-sm space-y-1"></ul>
+            <form id="invitados-form" class="flex flex-wrap gap-2 items-center"
+                  data-url="{% url 'musica:invitar_a_libro' page.pk %}" data-csrf="{{ csrf_token }}">
+                <input type="email" name="correo" required placeholder="correo@ejemplo.com"
+                       class="input input-bordered input-sm w-64" aria-label="Correo de la persona">
+                <input type="text" name="nombre" placeholder="Nombre (opcional)" maxlength="80"
+                       class="input input-bordered input-sm w-44" aria-label="Nombre">
+                <button type="submit" class="btn btn-sm btn-primary">Invitar</button>
+                <span id="invitados-aviso" class="text-sm"></span>
+            </form>
+        </div>
+    </section>
+    {{ invitados|json_script:"invitados-datos" }}
+    <script>
+    (function () {
+        var lista = document.getElementById('invitados-lista');
+        var form = document.getElementById('invitados-form');
+        var aviso = document.getElementById('invitados-aviso');
+        var csrf = form.getAttribute('data-csrf');
+        function pintar(invitados) {
+            lista.innerHTML = '';
+            if (!invitados.length) {
+                var vacio = document.createElement('li');
+                vacio.className = 'opacity-60';
+                vacio.textContent = 'Todavía no hay nadie invitado.';
+                lista.appendChild(vacio);
+            }
+            invitados.forEach(function (i) {
+                var li = document.createElement('li');
+                li.className = 'flex items-center gap-2';
+                var texto = document.createElement('span');
+                texto.textContent = (i.nombre ? i.nombre + ' · ' : '') + i.correo;
+                var quitar = document.createElement('button');
+                quitar.type = 'button';
+                quitar.className = 'btn btn-xs btn-ghost';
+                quitar.textContent = 'Quitar';
+                var armado = false;
+                quitar.addEventListener('click', function () {
+                    if (!armado) { armado = true; quitar.textContent = '¿Quitar? Toca otra vez'; return; }
+                    enviar('{% url "musica:quitar_invitado" 0 %}'.replace('/0/', '/' + i.id + '/'), new FormData());
+                });
+                li.appendChild(texto);
+                li.appendChild(quitar);
+                lista.appendChild(li);
+            });
+        }
+        function enviar(url, cuerpo) {
+            aviso.textContent = '';
+            return fetch(url, { method: 'POST', body: cuerpo, credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } })
+                .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                .then(function (r) {
+                    if (!r.ok) { aviso.textContent = r.d.error || 'No se ha podido.'; return; }
+                    pintar(r.d.invitados);
+                    if (r.d.creada) aviso.textContent = 'Invitado. Le llega un correo con cómo entrar.';
+                    else if (r.d.creada === false) aviso.textContent = 'Ya estaba invitado.';
+                })
+                .catch(function () { aviso.textContent = 'No se ha podido.'; });
+        }
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            enviar(form.getAttribute('data-url'), new FormData(form)).then(function () { form.reset(); });
+        });
+        pintar(JSON.parse(document.getElementById('invitados-datos').textContent));
+    })();
+    </script>
+    {% endif %}
+
 </div>
 {% endblock %}

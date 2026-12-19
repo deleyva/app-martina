@@ -20,6 +20,10 @@
       <div class="card bg-base-100 shadow">
         <div class="card-body gap-4">
           <h1 class="card-title text-2xl">Esta es la app de música</h1>
+          {% if libros_de_invitado %}
+          <p>Tu cuenta es de invitado y solo abre el libro al que te han invitado:</p>
+          <p>{% for url in libros_de_invitado %}<a class="btn btn-primary btn-sm" href="{{ url }}">Ir a mi libro</a> {% endfor %}</p>
+          {% else %}
           <p>
             La usan el departamento de música y su alumnado, y tu cuenta todavía
             no tiene acceso.
@@ -33,6 +37,7 @@
               <strong>Si das clase de música</strong>, pide acceso a Jesús López.
             </li>
           </ul>
+          {% endif %}
           <form method="post" action="{% url 'account_logout' %}" class="text-sm">
             {% csrf_token %}
             <button type="submit" class="link">Cerrar sesión ({{ request.user.email }})</button>

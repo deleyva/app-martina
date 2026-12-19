@@ -33,6 +33,19 @@ desplazamiento automático.
                 <option value="piano">Piano</option>
             </select>
             {% comment %}
+            Vídeos de renglón (fase 151): de qué etiqueta se ven y repasarlos
+            seguidos. Los rellena `static/js/videos_renglon.js`; el desplegable
+            nace oculto y solo aparece si hay vídeos o se pueden subir.
+            {% endcomment %}
+            {% if page.pk %}
+            <select id="cp-videos" class="select select-sm select-bordered w-auto" title="Vídeos de cada parte" hidden
+                    data-lista="{% url 'musica:videos_de_recurso' page.pk %}"
+                    data-subir="{% url 'musica:video_subir' page.pk %}"
+                    data-csrf="{{ csrf_token }}"></select>
+            <button type="button" id="cp-videos-repasar" class="btn btn-sm btn-outline" hidden
+                    title="Ver seguidos los vídeos elegidos">▶ Repasar</button>
+            {% endif %}
+            {% comment %}
             Sin `letra` es la vista previa de una canción que se está creando
             (fase 138): la letra se ve, pero estos tres van a la fila guardada.
             El script de `recurso.html` ya mira si los botones existen.

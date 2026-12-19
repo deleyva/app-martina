@@ -116,6 +116,10 @@ def check_page_visibility(page, request):
             return _login_redirect(request)
         if request.user.is_superuser:
             return None
+        # Los invitados del libro (fase 151) entran como el dueño, pero solo a
+        # leer: lo que pueden escribir lo decide cada vista.
+        if _es_invitado(request.user, page):
+            return None
         if sin_dueno or request.user != private_owner:
             return HttpResponseForbidden("No tienes permiso para ver esta página.")
         return None
@@ -124,6 +128,12 @@ def check_page_visibility(page, request):
         return _login_redirect(request)
 
     return None
+
+
+def _es_invitado(user, page):
+    from martina_bescos_app.users.permisos import es_invitado_de
+
+    return es_invitado_de(user, page)
 
 
 def filter_visible_pages(queryset, request):
@@ -139,10 +149,15 @@ def filter_visible_pages(queryset, request):
         # `owner=request.user` no casa cuando owner es NULL, así que una privada
         # sin dueño ya queda excluida aquí. Se deja explícito para que no se
         # pierda si alguien reescribe la condición.
-        return queryset.exclude(
-            models.Q(is_private=True)
-            & (models.Q(owner__isnull=True) | ~models.Q(owner=request.user))
+        oculta = models.Q(is_private=True) & (
+            models.Q(owner__isnull=True) | ~models.Q(owner=request.user)
         )
+        # Lo que cuelga de un libro al que está invitado sí lo ve (fase 151).
+        from martina_bescos_app.users.permisos import libros_de_invitado
+
+        for _, path, _ in libros_de_invitado(request.user):
+            oculta &= ~models.Q(path__startswith=path)
+        return queryset.exclude(oculta)
 
     return queryset.exclude(
         models.Q(is_protected=True) | models.Q(is_private=True)

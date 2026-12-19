@@ -2150,6 +2150,12 @@ class LibroPage(Page):
             and getattr(user, "is_authenticated", False)
             and self.permissions_for_user(user).can_add_subpage()
         )
+        # La caja «Invitados» (fase 151), solo para el dueño del libro.
+        from musica import invitados
+
+        context["puede_invitar"] = invitados.puede_invitar(self, user)
+        if context["puede_invitar"]:
+            context["invitados"] = invitados.invitados_de(self)
         return context
 
     class Meta:
@@ -3165,3 +3171,157 @@ def _borrar_fichero_de_pista(sender, instance, **kwargs):
     """El fichero se va con la fila, también cuando se borra la canción entera."""
     if instance.archivo:
         instance.archivo.delete(save=False)
+
+
+# ── Invitados de un libro y vídeos de renglón (fase 151) ─────────────────────
+
+
+class InvitadoDeLibro(models.Model):
+    """Alguien a quien el dueño de un libro deja entrar en él.
+
+    Un libro privado solo lo veía su dueño. Esto es la lista de invitados: quien
+    está en ella ve el libro y sus capítulos (`cms.visibilidad`) y puede subir
+    vídeos de renglón a sus canciones. No edita la letra ni nada más.
+
+    Si la cuenta es de fuera del centro, la invitación es además su única
+    llave: entra con correo y contraseña (`users.adapters`) y el candado de la
+    app le deja pasar solo a las páginas de sus libros (`AppsAccessMiddleware`).
+    """
+
+    libro = models.ForeignKey(
+        "musica.LibroPage", on_delete=models.CASCADE, related_name="invitados"
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="libros_invitado"
+    )
+    invitado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["libro", "usuario"], name="invitado_unico_por_libro")
+        ]
+        verbose_name = "Invitado de un libro"
+        verbose_name_plural = "Invitados de libros"
+
+    def __str__(self):
+        return f"{self.usuario} → {self.libro}"
+
+
+def _ruta_de_video(instancia, nombre_original):
+    """`videos_renglon/<uuid>.<ext>`: nginx no entrega la carpeta (fase 151).
+
+    Son vídeos de personas tocando, de libros que pueden ser privados: solo
+    salen por `musica:video_ver`, que comprueba quién los pide.
+    """
+    import uuid
+    from pathlib import Path
+
+    return f"videos_renglon/{uuid.uuid4().hex}{Path(nombre_original).suffix.lower()}"
+
+
+class VideoDeRenglon(models.Model):
+    """Un vídeo corto colgado de un renglón de la letra con acordes (fase 151).
+
+    «Así hago yo esta parte»: cada guitarra graba la suya, la etiqueta
+    («Guitarra 1», «Guitarra 2») y luego se repasan filtrando por etiqueta.
+
+    **El renglón se guarda por su texto, no por su número.** Corregir la letra
+    mueve los números; el texto del renglón y cuál de sus repeticiones es (un
+    estribillo sale varias veces) aguantan casi cualquier edición. El índice
+    queda de respaldo para los renglones sin letra y para cuando el texto ya
+    no aparece.
+
+    El fichero subido se comprime por detrás (`musica.tasks`) y el original se
+    borra al terminar. Mientras tanto se ve el original. También puede ser un
+    enlace de YouTube, y entonces no hay fichero.
+    """
+
+    PENDIENTE, PROCESANDO, LISTO, FALLIDO = "pendiente", "procesando", "listo", "fallido"
+    ESTADOS = [
+        (PENDIENTE, "Pendiente de comprimir"),
+        (PROCESANDO, "Comprimiendo"),
+        (LISTO, "Listo"),
+        (FALLIDO, "No se pudo comprimir"),
+    ]
+    EXTENSIONES = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv"}
+    TAMANO_MAXIMO = 300 * 1024 * 1024
+    ETIQUETAS_BASE = ("Guitarra 1", "Guitarra 2")
+
+    recurso = models.ForeignKey(
+        "musica.RecursoPage", on_delete=models.CASCADE, related_name="videos_de_renglon"
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="videos_de_renglon"
+    )
+    etiqueta = models.CharField("Etiqueta", max_length=40)
+    nota = models.CharField("Nota", max_length=200, blank=True)
+
+    renglon_texto = models.CharField(max_length=300, blank=True)
+    renglon_ocurrencia = models.PositiveSmallIntegerField(default=0)
+    renglon_indice = models.PositiveSmallIntegerField(default=0)
+
+    archivo = models.FileField(upload_to=_ruta_de_video, max_length=255, blank=True)
+    comprimido = models.FileField(upload_to=_ruta_de_video, max_length=255, blank=True)
+    enlace = models.URLField("Enlace de YouTube", blank=True)
+
+    estado = models.CharField(max_length=12, choices=ESTADOS, default=PENDIENTE)
+    error = models.TextField(blank=True)
+    bytes_original = models.PositiveBigIntegerField(default=0)
+    bytes_comprimido = models.PositiveBigIntegerField(default=0)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["renglon_indice", "creado"]
+        verbose_name = "Vídeo de renglón"
+        verbose_name_plural = "Vídeos de renglón"
+
+    def __str__(self):
+        return f"{self.etiqueta} · {self.recurso} · renglón {self.renglon_indice}"
+
+    @staticmethod
+    def limpiar_etiqueta(texto):
+        return " ".join(str(texto or "").split())[:40]
+
+    @staticmethod
+    def id_de_youtube(url):
+        """El id de un vídeo de YouTube, o None si la URL no lo es."""
+        import re
+
+        m = re.search(
+            r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([\w-]{11})(?![\w-])",
+            str(url or ""),
+        )
+        return m.group(1) if m else None
+
+    @property
+    def fichero(self):
+        """Lo que se reproduce: el comprimido si ya está, y si no el original."""
+        return self.comprimido or self.archivo or None
+
+    def a_json(self, usuario=None, puede_gestionar=False):
+        mio = usuario is not None and self.autor_id == getattr(usuario, "pk", None)
+        return {
+            "id": self.pk,
+            "etiqueta": self.etiqueta,
+            "nota": self.nota,
+            "autor": (self.autor.name or self.autor.email.split("@")[0]) if self.autor else "",
+            "texto": self.renglon_texto,
+            "ocurrencia": self.renglon_ocurrencia,
+            "indice": self.renglon_indice,
+            "youtube": self.id_de_youtube(self.enlace),
+            "ver": reverse("musica:video_ver", args=[self.pk]) if self.fichero else "",
+            "estado": self.estado if not self.enlace else self.LISTO,
+            "puede_borrar": bool(mio or puede_gestionar),
+            "guardar": reverse("musica:video_guardar", args=[self.pk]),
+            "borrar": reverse("musica:video_borrar", args=[self.pk]),
+        }
+
+
+@receiver(post_delete, sender=VideoDeRenglon)
+def _borrar_ficheros_de_video(sender, instance, **kwargs):
+    for campo in (instance.archivo, instance.comprimido):
+        if campo:
+            campo.delete(save=False)

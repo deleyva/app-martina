@@ -65,6 +65,34 @@
     .cpd-dedo { fill: var(--color-base-100, #fff); }
     .cpd-sin span { display: block; font-weight: 400; font-size: 11px; opacity: .6; padding-top: 1.5em; }
 
+    /* Vídeos de renglón (fase 151): las marcas van al final del renglón. */
+    .chordpro-sheet .cpv { display: inline-flex; gap: 4px; align-items: center; margin-left: .75em;
+                           align-self: flex-end; font-family: ui-sans-serif, system-ui, sans-serif; }
+    .cpv-chip { font-size: 11px; line-height: 1; padding: 4px 7px; border-radius: 999px; cursor: pointer;
+                border: 1px solid oklch(var(--p) / .45); color: oklch(var(--p)); background: oklch(var(--p) / .08);
+                white-space: nowrap; }
+    .cpv-chip:hover { background: oklch(var(--p) / .2); }
+    .cpv-mas { width: 20px; height: 20px; line-height: 1; font-size: 12px; border-radius: 999px; cursor: pointer;
+               border: 1px dashed currentColor; background: transparent; opacity: .25; }
+    .chordpro-sheet .row:hover .cpv-mas, .cpv-mas:focus { opacity: 1; }
+    @media (hover: none) { .cpv-mas { opacity: .45; } }
+    @media print { .cpv { display: none !important; } }
+    .cpv-fondo { position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, .7);
+                 display: flex; align-items: center; justify-content: center; padding: 12px; }
+    .cpv-caja { width: 100%; max-width: 560px; max-height: 94vh; overflow: auto; border-radius: 14px; padding: 16px;
+                background: var(--color-base-100, #fff); color: var(--color-base-content, #111);
+                display: flex; flex-direction: column; gap: 10px; }
+    .cpv-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .cpv-campo { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+    .cpv-campo input { width: 100%; }
+    .cpv-renglon { font-size: 13px; opacity: .7; margin: 0; }
+    .cpv-aviso { font-size: 13px; min-height: 1.2em; margin: 0; color: oklch(var(--wa, 70% .15 80)); }
+    .cpv-pie { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .cpv-borrar { margin-left: auto; color: #dc2626; }
+    .cpv-marco { background: #000; border-radius: 10px; overflow: hidden; }
+    .cpv-marco video, .cpv-marco iframe { display: block; width: 100%; max-height: 62vh; border: 0; }
+    .cpv-marco iframe { aspect-ratio: 16 / 9; }
+
     .chordpro-sheet .comment {
         font-style: italic;
         opacity: 0.7;
@@ -1255,6 +1283,7 @@
     {# Letra con acordes: el render y el transporte viven en static/js/src/chordpro.js #}
     {% if page.chordpro and user.is_authenticated %}
     <script src="{% static 'js/chordpro.js' %}"></script>
+    <script src="{% static 'js/videos_renglon.js' %}"></script>
     <script>
     document.addEventListener('DOMContentLoaded', function() {
         var sourceEl = document.getElementById('cp-source');
@@ -1294,6 +1323,8 @@
             ChordPro.marcarCortes(outputEl);
             stepsEl.textContent = ChordPro.etiquetaTono(steps);
             if (refrescarDiagramas) refrescarDiagramas();
+            // Repintar la letra se lleva las marcas de los vídeos (fase 151).
+            if (window.VideosDeRenglon) VideosDeRenglon.pintar();
         }
         var tira = document.getElementById('cp-diagramas');
         var selectorInstrumento = document.getElementById('cp-instrumento');
@@ -1342,6 +1373,18 @@
         });
 
         render();
+
+        var selectorVideos = document.getElementById('cp-videos');
+        if (selectorVideos && window.VideosDeRenglon) {
+            VideosDeRenglon.iniciar({
+                salida: outputEl,
+                selector: selectorVideos,
+                repasar: document.getElementById('cp-videos-repasar'),
+                urlLista: selectorVideos.getAttribute('data-lista'),
+                urlSubir: selectorVideos.getAttribute('data-subir'),
+                csrf: selectorVideos.getAttribute('data-csrf')
+            });
+        }
     });
     </script>
     {% endif %}

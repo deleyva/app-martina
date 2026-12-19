@@ -8408,3 +8408,29 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - [x] **C1066** — Las suites no empeoran. **Cerrado:** 295 passed en `my_library`; sin migraciones. `test_los_repasos_de_una_tanda_comparten_session_uuid` pasa a valorar dos elementos distintos.
 - [x] **C1067** — En el visor, en local y en Chrome: cancelar no manda nada; valorar, volver y cambiar la nota manda un segundo `log-review` y el resumen cuenta una; quitar deja el elemento sin tachar; descartar desde la pantalla pasa al siguiente con el aviso. **Cerrado (2026-12-19):** recorrido con tres elementos; al terminar, 0 repasos nuevos en la base local.
 - [ ] **C1068** — Lo mismo en producción, con la sesión de Jesús y en la tableta. **A medias (2026-12-19):** desplegado `79504a4`, sin migraciones; en Chrome con la sesión de Jesús la pantalla sale con «Cancelar» y «Descartar» y cancelar no manda nada. Corregir, quitar y descartar no se han probado en producción para no escribir en su historial; los prueba él.
+
+## Fase 151 — Vídeos de renglón en la letra con acordes e invitados de un libro (2026-12-19) · HECHA EN LOCAL; SIN SUBIR NI DESPLEGAR
+
+**Motivo (Jesús):** organizarse con su compañero de guitarra. En cualquier renglón de una letra con acordes, cada uno cuelga un vídeo corto de cómo toca su parte, con una etiqueta («Guitarra 1», «Guitarra 2»), y luego se repasan solo los de una etiqueta. El compañero es de fuera del centro: tiene que poder entrar con su correo, ver ese libro y subir vídeos, y nada más.
+
+**Decisiones:**
+- `VideoDeRenglon` cuelga de una `RecursoPage`. El renglón se guarda por su texto y por cuál de sus repeticiones es; el número de renglón queda de respaldo. Así corregir la letra no descoloca los vídeos. Admite un fichero (hasta 300 MB) o un enlace de YouTube.
+- La compresión va por Huey (`musica/tasks.py`): 480 p, 24 fps, `veryfast`, un hilo, con `nice` y de uno en uno, por los 3,8 GB del servidor. Mientras tanto se ve el original; al acabar se borra. Si falla, el original se queda y se sigue viendo.
+- El fichero no sale por `/media/`: nginx lo marca `internal` y lo entrega solo cuando `musica:video_ver` ha comprobado que quien lo pide puede ver la canción (`X-Accel-Redirect`, `VIDEOS_POR_NGINX`). En local lo sirve Django con rangos.
+- `InvitadoDeLibro` (libro, usuario). Un invitado ve el libro y sus capítulos aunque sean privados (`cms/visibilidad.py`), puede subir vídeos y borrar los suyos, y no edita la letra. El dueño del libro y los superusuarios borran cualquiera.
+- A quien no es del centro se le crea la cuenta al invitarle, con una contraseña al azar, y se le escribe para que se ponga la suya. La invitación le deja entrar con contraseña (`_login_permitido`) y el candado de la app solo le abre su libro y `/musica/videos/`; lo demás sigue siendo el 403 de siempre, ahora con un botón «Ir a mi libro». No se marca `acceso_con_contrasena`, que abriría la app entera.
+- La caja «Invitados» está al pie de la página del libro y solo la ve su dueño.
+- Fuera de esta fase: el visor a pantalla completa de `/my-library/` no enseña los vídeos (y el invitado no llega a él).
+
+**Migración:** `musica.0023_invitados_y_videos_de_renglon` crea dos tablas (`InvitadoDeLibro`, `VideoDeRenglon`). No toca datos.
+
+### Claims
+
+- [x] **C1069** — Un libro privado lo ven su dueño y sus invitados, y nadie más; quitar la invitación lo cierra. **Cerrado:** `test_el_libro_privado_lo_ven_el_dueno_y_el_invitado_y_nadie_mas`, `test_quitar_la_invitacion_cierra_el_libro`.
+- [x] **C1070** — El invitado de fuera entra con contraseña y el candado solo le abre su libro y los vídeos. **Cerrado:** `test_la_persona_invitada_pide_su_contrasena_y_entra_con_ella`, `test_el_candado_abre_al_invitado_su_libro_y_los_videos_y_nada_mas`; y en el servidor local, con la sesión de un invitado de prueba: portada 302 al libro, libro y canción 200, `/my-library/`, `/clases/`, el índice y otra canción 403.
+- [x] **C1071** — Suben el dueño y el invitado; cada uno borra lo suyo y el dueño todo; el invitado no edita la letra. **Cerrado:** `test_suben_…`, `test_cada_uno_borra_…`; en local el invitado sube (201) y guardar la letra le da 403.
+- [x] **C1072** — El fichero solo sale por la vista, con rangos, y a quien ve la canción. **Cerrado:** `test_el_fichero_sale_por_la_vista_con_rangos_…`, `test_en_produccion_lo_entrega_nginx`; en local, 206 con `Content-Range` y 404 sin sesión.
+- [x] **C1073** — Comprimir deja el comprimido y borra el original; si falla, el original se queda. **Cerrado:** los dos tests de comprimir; en local, con ffmpeg de verdad, un clip de 1280×720 y 203 kB quedó en 854×480 y 117 kB.
+- [x] **C1074** — En Chrome y en local: el desplegable, el «＋» al final de cada renglón, subir un fichero y un enlace de YouTube, la marca en el renglón (que sobrevive a transportar), filtrar por etiqueta, «Repasar», borrar con dos toques y la caja de invitados. **Cerrado:** capturas vistas el 2026-12-19.
+- [x] **C1075** — Las suites no empeoran. **Cerrado:** `musica`, `cms`, `users` y `my_library`: 875 passed y 3 failed, y esos 3 (`test_pagination_logic_js_loading`, `test_tag_filter_links`, `test_ficha_sin_guardar_con_todos_los_ejercicios`) fallan igual en una copia limpia de `9fd0556`.
+- [ ] **C1076** — En producción: nginx entrega el vídeo por `X-Accel-Redirect` y da 404 a la ruta directa; Huey comprime sin ahogar el servidor; llega el correo de invitación; el invitado entra y ve solo su libro; se ve y se sube bien desde el móvil. **Sin comprobar:** nada de esto existe en local (no hay nginx, las tareas corren dentro de la petición y el correo no sale).

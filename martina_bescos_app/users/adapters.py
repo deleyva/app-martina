@@ -111,6 +111,12 @@ class AccountAdapter(DefaultAccountAdapter):
             return True
         if getattr(user, "acceso_con_contrasena", False):
             return True
+        # Invitado a un libro (fase 151): la invitación es su alta. Entra, y el
+        # candado de la app solo le abre las páginas de ese libro.
+        from martina_bescos_app.users.permisos import libros_de_invitado
+
+        if libros_de_invitado(user):
+            return True
         return self._password_login_permitido(user)
 
     def _rechazo(self, request, user) -> HttpResponseRedirect:

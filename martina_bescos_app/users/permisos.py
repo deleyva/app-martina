@@ -127,3 +127,35 @@ def puede_usar_apps(user):
     if Enrollment.objects.filter(user=user, is_active=True).exists():
         return True
     return Student.objects.filter(user=user).exists()
+
+
+# ── Invitados de un libro (fase 151) ─────────────────────────────────────────
+
+
+def libros_de_invitado(user):
+    """Los libros a los que este usuario está invitado: `[(pk, path, url), ...]`.
+
+    Se guarda en el propio objeto usuario, que vive lo que la petición: el
+    candado, la visibilidad y la vista preguntan lo mismo varias veces.
+    """
+    if not getattr(user, "is_authenticated", False):
+        return []
+    guardado = getattr(user, "_libros_de_invitado", None)
+    if guardado is None:
+        from musica.models import InvitadoDeLibro
+
+        guardado = []
+        for invitacion in InvitadoDeLibro.objects.filter(usuario=user).select_related("libro"):
+            libro = invitacion.libro
+            # La ruta dentro del sitio, no `libro.url`: con dos sitios de
+            # Wagtail esa trae el dominio delante y no casa con `request.path`.
+            partes = libro.get_url_parts()
+            guardado.append((libro.pk, libro.path, partes[2] if partes else ""))
+        user._libros_de_invitado = guardado
+    return guardado
+
+
+def es_invitado_de(user, page):
+    """¿Está invitado al libro de esta página, o es la página ese libro?"""
+    ruta = getattr(page, "path", "") or ""
+    return any(ruta.startswith(path) for _, path, _ in libros_de_invitado(user))

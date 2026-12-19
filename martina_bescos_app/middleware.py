@@ -122,12 +122,32 @@ class AppsAccessMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
+    #: Lo único de la app, además de sus libros, que usa un invitado de fuera
+    #: (fase 151): los vídeos de renglón de las canciones de esos libros.
+    PREFIJOS_DE_INVITADO = ("/musica/videos/",)
+
     def __call__(self, request):
         if self.cierra(request):
-            from django.shortcuts import render
+            from django.shortcuts import redirect, render
 
-            return render(request, self.TEMPLATE, status=403)
+            from martina_bescos_app.users.permisos import libros_de_invitado
+
+            libros = [url for _, _, url in libros_de_invitado(request.user) if url]
+            # Al entrar cae en la portada, que no es suya: se le lleva a su libro.
+            if libros and request.path == "/":
+                return redirect(libros[0])
+            return render(request, self.TEMPLATE, {"libros_de_invitado": libros}, status=403)
         return self.get_response(request)
+
+    def _abierto_al_invitado(self, request):
+        """Un invitado de fuera pasa a las páginas de sus libros, y a nada más."""
+        from martina_bescos_app.users.permisos import libros_de_invitado
+
+        libros = [url for _, _, url in libros_de_invitado(request.user) if url]
+        if not libros:
+            return False
+        ruta = request.path
+        return ruta.startswith(self.PREFIJOS_DE_INVITADO) or any(ruta.startswith(u) for u in libros)
 
     def cierra(self, request):
         from django.conf import settings
@@ -143,7 +163,9 @@ class AppsAccessMiddleware:
             return False
         from martina_bescos_app.users.permisos import puede_usar_apps
 
-        return not puede_usar_apps(user)
+        if puede_usar_apps(user):
+            return False
+        return not self._abierto_al_invitado(request)
 
 
 def es_host_de_apps(request):

@@ -84,6 +84,10 @@ STORAGES = {
     },
 }
 
+#: Los vídeos de renglón los entrega nginx por `X-Accel-Redirect`
+#: (`musica.videos.video_ver`, `compose/production/nginx/default.conf`).
+VIDEOS_POR_NGINX = True
+
 # EMAIL
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#default-from-email

@@ -7,7 +7,7 @@ herramientas de autoria, asi que necesitan ruta propia.
 
 from django.urls import path
 
-from musica import audicion, enlaces, letras, pistas, recortador, servido
+from musica import audicion, enlaces, invitados, letras, pistas, recortador, servido, videos
 
 app_name = "musica"
 
@@ -101,6 +101,16 @@ urlpatterns = [
     path("pistas/<int:pk>/audio/", pistas.pista_audio, name="pista_audio"),
     path("pistas/<int:pk>/guardar/", pistas.pista_guardar, name="pista_guardar"),
     path("pistas/<int:pk>/borrar/", pistas.pista_borrar, name="pista_borrar"),
+    # Vídeos de renglón de la letra con acordes (fase 151). El fichero solo
+    # sale por `video_ver`: nginx no entrega /media/videos_renglon/.
+    path("videos/recurso/<int:page_id>/", videos.videos_de_recurso, name="videos_de_recurso"),
+    path("videos/recurso/<int:page_id>/subir/", videos.video_subir, name="video_subir"),
+    path("videos/<int:pk>/ver/", videos.video_ver, name="video_ver"),
+    path("videos/<int:pk>/guardar/", videos.video_guardar, name="video_guardar"),
+    path("videos/<int:pk>/borrar/", videos.video_borrar, name="video_borrar"),
+    # Invitados de un libro (fase 151).
+    path("libros/<int:libro_id>/invitar/", invitados.invitar, name="invitar_a_libro"),
+    path("invitados/<int:pk>/quitar/", invitados.quitar_invitado, name="quitar_invitado"),
     # Guardar la letra con acordes desde el botón ✎ (artículo y visores).
     path(
         "letras/<int:page_id>/chordpro/",
