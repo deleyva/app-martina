@@ -98,7 +98,8 @@
   <script defer src="{% static 'js/pantalla_encendida.js' %}"></script>
 </head>
 <body>
-    <div id="viewer-topbar" class="hidden">
+    {% comment %}Fase 153: dentro de la capa de un patrón (`?enlace=`) no hay barra de volver: la ✕ es de la capa.{% endcomment %}
+    <div id="viewer-topbar" class="hidden"{% if request.GET.enlace %} style="display:none"{% endif %}>
         <a href="{% if back_url %}{{ back_url }}{% else %}{% url 'my_library:index' %}{% endif %}"
            id="close-btn"
            title="Cerrar (ESC)">
@@ -260,6 +261,11 @@
             var key = e.key || e.keyCode;
             if (key === 'Escape' || key === 'Esc' || key === 27) {
                 e.preventDefault();
+                {% if request.GET.enlace %}
+                // Dentro de la capa de un patrón (fase 153) no se sale a la
+                // biblioteca: se le dice a la página de fuera que la cierre.
+                if (window.parent !== window) { window.parent.postMessage('capa-cancion:cerrar', location.origin); return; }
+                {% endif %}
                 window.location.href = backUrl;
             }
         }

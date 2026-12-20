@@ -131,6 +131,11 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         .cpv-video iframe, .cpv-video.cpv-video-grande iframe { width: 100%; height: 200px; }
     }
     @media print { .cpv-video { display: none !important; } }
+    /* Abierto desde la tarjeta de un patrón (fase 153): el vídeo ya viene
+       puesto y más grande, que es para verlo con la clase. */
+    .cpv-video.cpv-video-capa.cpv-video-grande iframe { width: min(44vw, 760px); height: calc(min(44vw, 760px) * 9 / 16); }
+    @media (max-width: 640px) { .cpv-video.cpv-video-capa.cpv-video-grande iframe { width: 100%; height: 200px; } }
+    .cpv-salida .paragraph { scroll-margin-top: 64px; }
     /* 📋 Resumen (fase 123): la forma de la canción encima de la letra, de
        arriba a la barra. Cabe entero sin desplazar: el tamaño de letra y las
        columnas los decide `ajustarResumen`. A la izquierda deja sitio a los
@@ -252,7 +257,8 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
 {% if page.chordpro %}
 <div class="cpv-barra" data-chordpro-barra data-tono-grupo="{{ tono.semitonos }}"
      data-tamano="{{ letra.tamano_inicial }}"
-     data-instrumento-defecto="{{ tono.instrumento }}"{% if tono.grupo %} data-grupo-id="{{ tono.grupo.pk }}"{% endif %}>
+     data-instrumento-defecto="{{ tono.instrumento }}"{% if tono.grupo %} data-grupo-id="{{ tono.grupo.pk }}"{% endif %}{% punto_de_la_capa page as capa %}{% if capa %}
+     data-capa="{{ capa }}" data-csrf="{{ csrf_token }}"{% endif %}>
     <button type="button" data-accion="bajar" title="Bajar medio tono (−)">−</button>
     <span class="cpv-dato" data-tono>Tono original</span>
     <button type="button" data-accion="subir" title="Subir medio tono (+)">+</button>
@@ -308,6 +314,11 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
             data-video="{{ video.id }}" data-enlace="{{ video.url }}"
             title="El videoclip de la canción en pequeño, para ponerlo mientras se lee la letra">📺 Vídeo</button>
     <span class="cpv-sep"></span>
+    {% endif %}
+    {% if capa %}
+    <button type="button" data-accion="punto" hidden
+            title="Que esta canción se abra desde aquí en la tarjeta de este patrón: el vídeo por donde va y la letra por este párrafo">📌 Empezar aquí</button>
+    <span class="cpv-sep" data-punto-sep hidden></span>
     {% endif %}
     <button type="button" data-accion="desplazar" aria-pressed="false" title="Desplazamiento automático (espacio)">▶ Desplazar</button>
     <select data-velocidad title="Velocidad del desplazamiento">
@@ -448,10 +459,28 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         clearInterval(vigiaVideo);
         if (botonVideo) botonVideo.setAttribute('aria-pressed', 'false');
     }
-    function alternarVideo() {
+    // Fase 153: abierto desde la tarjeta de un patrón (`?enlace=`), el visor
+    // trae el punto guardado en ese enlace: el segundo del vídeo y el párrafo.
+    var capa = null;
+    try { capa = JSON.parse(barra.getAttribute('data-capa') || 'null'); } catch (e) { capa = null; }
+    // Por dónde va el vídeo: lo cuenta el reproductor de YouTube por mensajes.
+    var segundoVideo = null;
+    var ORIGEN_VIDEO = 'https://www.youtube-nocookie.com';
+    window.addEventListener('message', function (e) {
+        if (e.origin !== ORIGEN_VIDEO || !cajaVideo) return;
+        var marco = cajaVideo.querySelector('iframe');
+        if (!marco || e.source !== marco.contentWindow) return;
+        try {
+            var d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+            if (d && d.info && typeof d.info.currentTime === 'number') segundoVideo = d.info.currentTime;
+        } catch (err) { /* no es del reproductor */ }
+    });
+    function alternarVideo(opciones) {
+        opciones = opciones || {};
         if (cajaVideo) { cerrarVideo(); return; }
+        segundoVideo = null;
         cajaVideo = document.createElement('div');
-        cajaVideo.className = 'cpv-video' + (videoGrande ? ' cpv-video-grande' : '');
+        cajaVideo.className = 'cpv-video' + (videoGrande ? ' cpv-video-grande' : '') + (capa ? ' cpv-video-capa' : '');
         cajaVideo.innerHTML = '<div class="cpv-video-barra"><span>Videoclip</span>' +
             '<a target="_blank" rel="noopener">YouTube ↗</a>' +
             '<button type="button" data-v="tamano" title="Más grande o más pequeño">⤢</button>' +
@@ -459,7 +488,17 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         cajaVideo.querySelector('a').href = botonVideo.getAttribute('data-enlace');
         var marco = document.createElement('iframe');
         marco.src = 'https://www.youtube-nocookie.com/embed/' +
-            encodeURIComponent(botonVideo.getAttribute('data-video')) + '?rel=0&playsinline=1&autoplay=1';
+            encodeURIComponent(botonVideo.getAttribute('data-video')) + '?rel=0&playsinline=1' +
+            // Al abrirse solo (fase 153) no suena: lo arranca quien da la clase.
+            (opciones.sinSonar ? '' : '&autoplay=1') +
+            (capa ? '&enablejsapi=1&origin=' + encodeURIComponent(location.origin) +
+                (capa.desde ? '&start=' + capa.desde : '') : '');
+        if (capa) {
+            // Sin esto el reproductor no cuenta por dónde va.
+            marco.addEventListener('load', function () {
+                try { marco.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), ORIGEN_VIDEO); } catch (e) { /* sin marco */ }
+            });
+        }
         marco.title = 'Videoclip';
         marco.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
         marco.allowFullscreen = true;
@@ -479,6 +518,69 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         colocarVideo();
         // El panel del 🎧 se abre, crece y se cierra sin avisar: se recoloca solo.
         vigiaVideo = setInterval(colocarVideo, 400);
+    }
+
+    // ── 📌 Empezar aquí (fase 153) ──
+    function sinTildes(t) { return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+    function parrafos() { return salida.querySelectorAll('.paragraph'); }
+    // El primer párrafo que se ve entero o a medias por debajo del borde de arriba.
+    function parrafoDeArriba() {
+        var techo = Math.max(visor.getBoundingClientRect().top, 0) + 70;
+        var lista = parrafos();
+        for (var i = 0; i < lista.length; i++) {
+            if (lista[i].getBoundingClientRect().bottom > techo) return i;
+        }
+        return 0;
+    }
+    // Sin punto guardado, la sección que nombra el enlace («Estribillo»), si
+    // la letra tiene una que se llame así.
+    function parrafoDeLaSeccion(nombre) {
+        var busca = sinTildes(nombre);
+        if (!busca) return -1;
+        var lista = parrafos();
+        for (var i = 0; i < lista.length; i++) {
+            var rotulos = lista[i].querySelectorAll('.label, .comment');
+            for (var j = 0; j < rotulos.length; j++) {
+                var texto = sinTildes(rotulos[j].textContent);
+                if (texto && (texto === busca || texto.indexOf(busca) === 0 || busca.indexOf(texto) === 0)) return i;
+            }
+        }
+        return -1;
+    }
+    function irAlPunto() {
+        if (!capa) return;
+        var lista = parrafos();
+        var indice = typeof capa.parrafo === 'number' ? capa.parrafo : parrafoDeLaSeccion(capa.seccion);
+        if (indice > 0 && lista[indice]) lista[indice].scrollIntoView({ block: 'start' });
+    }
+    var botonPunto = barra.querySelector('[data-accion="punto"]');
+    if (botonPunto && capa && capa.guardar) {
+        botonPunto.hidden = false;
+        barra.querySelector('[data-punto-sep]').hidden = false;
+    }
+    function reloj(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+    function guardarPunto() {
+        if (!capa || !capa.guardar) return;
+        // Si el vídeo no ha dicho por dónde va, se queda el segundo que había.
+        var desde = segundoVideo !== null ? Math.floor(segundoVideo) : (capa.desde || 0);
+        var parrafo = parrafoDeArriba();
+        var datos = new URLSearchParams();
+        datos.set('desde', desde);
+        datos.set('parrafo', parrafo);
+        botonPunto.disabled = true;
+        fetch(capa.guardar, {
+            method: 'POST', credentials: 'same-origin', body: datos,
+            headers: { 'X-CSRFToken': barra.getAttribute('data-csrf'), 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (d) {
+                capa.desde = d.desde; capa.parrafo = d.parrafo;
+                botonPunto.textContent = '📌 Guardado' + (botonVideo ? ': vídeo en ' + reloj(d.desde || 0) : '');
+            })
+            .catch(function () { botonPunto.textContent = '📌 No se pudo guardar'; })
+            .then(function () {
+                botonPunto.disabled = false;
+                setTimeout(function () { if (botonPunto.isConnected) botonPunto.textContent = '📌 Empezar aquí'; }, 4000);
+            });
     }
 
     // ── 📋 Resumen (fase 123): la forma de la canción en una pantalla ──
@@ -998,6 +1100,7 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         else if (accion === 'guardar-tamano') guardarTamano();
         else if (accion === 'practica') alternarPractica();
         else if (accion === 'video') alternarVideo();
+        else if (accion === 'punto') guardarPunto();
         else if (accion === 'resumen') alternarResumen();
         else if (accion === 'patrones') abrirPatrones();
     });
@@ -1054,6 +1157,14 @@ y la sesión de estudio reemplazan el HTML en cada elemento sin avisar.
         // `?tono=` manda (un enlace hecho a propósito); si no, el del grupo.
         semitonos = tonoInicial ? ChordPro.acotar(tonoInicial) : ChordPro.acotar(tonoGrupo);
         pintar();
+        if (capa) {
+            // Fase 153: desde la tarjeta de un patrón, la letra por su parte y
+            // el videoclip ya puesto, en grande y sin sonar.
+            irAlPunto();
+            // Los diagramas se pintan después y empujan la letra hacia abajo.
+            setTimeout(irAlPunto, 600);
+            if (botonVideo) { videoGrande = true; alternarVideo({ sinSonar: true }); }
+        }
         document.addEventListener('keydown', teclado);
         if (params.get('imprimir') === '1') setTimeout(function () { window.print(); }, 300);
     }

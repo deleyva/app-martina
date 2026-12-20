@@ -242,6 +242,94 @@ class EnlacesTest(TestCase):
         self._enlazar(ficha, ficha.content[0].id, cancion, seccion="Estribillo")
         self.assertEqual(list(PatronDeCancion.objects.values_list("seccion", flat=True)), ["Estribillo"])
 
+    # --- Fase 153: la canción, encima del patrón ---
+
+    def _enlazado(self, **datos):
+        ficha = self._ficha(("patron_rasgueo", RASGUEO))
+        cancion = self._cancion()
+        self.client.force_login(self.profe)
+        self._enlazar(ficha, ficha.content[0].id, cancion, **datos)
+        return ficha, cancion, PatronDeCancion.objects.get()
+
+    def _visor(self, cancion, enlace_pk=None, user=None):
+        from musica.enlaces import url_de_la_cancion
+
+        self.client.logout()
+        self.client.force_login(user or self.profe)
+        url = url_de_la_cancion(PatronDeCancion(cancion=cancion, pk=0)).split("?")[0]
+        r = self.client.get(url + (f"?enlace={enlace_pk}" if enlace_pk else ""))
+        self.assertEqual(r.status_code, 200)
+        return r.content.decode()
+
+    def test_ver_la_cancion_sale_en_la_tarjeta_tambien_en_clase(self):
+        from django.template.loader import render_to_string
+
+        ficha, cancion, enlace = self._enlazado(seccion="Estribillo")
+        for modo in ("pagina", "clase"):
+            html = render_to_string(
+                "musica/partials/ficha.html",
+                {"ficha": ficha, "solo": ficha.content[0].id, "modo": modo, "puede_editar": False},
+            )
+            self.assertRegex(html, rf'data-ver-cancion="/[^"]*\?enlace={enlace.pk}"', modo)
+            # El enlace al artículo sigue.
+            self.assertIn(f"{cancion.url}#para-tocarla", html, modo)
+
+    def test_el_visor_abierto_desde_el_patron_trae_el_punto_y_sin_enlace_nada(self):
+        ficha, cancion, enlace = self._enlazado(seccion="Estribillo")
+        PatronDeCancion.objects.filter(pk=enlace.pk).update(video_desde=75, parrafo=3)
+        html = self._visor(cancion, enlace.pk)
+        (capa,) = _datos_de(html, "data-capa")
+        self.assertEqual((capa["desde"], capa["parrafo"], capa["seccion"]), (75, 3, "Estribillo"))
+        self.assertEqual(capa["guardar"], reverse("musica:guardar_punto", args=[enlace.pk]))
+        self.assertIn('<button type="button" data-accion="punto"', html)
+        # Dentro de la capa no hay barra de volver, y Escape avisa a la página de fuera.
+        self.assertIn("capa-cancion:cerrar", html)
+        # Anti-A: abierto como siempre, ni dato ni botón.
+        normal = self._visor(cancion)
+        self.assertEqual(_datos_de(normal, "data-capa"), [])
+        self.assertNotIn('<button type="button" data-accion="punto"', normal)
+        self.assertNotIn("capa-cancion:cerrar", normal)
+
+    def test_el_punto_de_un_enlace_no_vale_para_otra_cancion(self):
+        _, _, enlace = self._enlazado()
+        otra = self._cancion("Otra")
+        html = self._visor(otra, enlace.pk)
+        self.assertEqual(_datos_de(html, "data-capa"), [])
+        self.assertEqual(_datos_de(self._visor(otra, "zz"), "data-capa"), [])
+
+    def test_guardar_el_punto_es_de_quien_edita_la_ficha(self):
+        ficha, cancion, enlace = self._enlazado()
+        url = reverse("musica:guardar_punto", args=[enlace.pk])
+        r = self.client.post(url, {"desde": "75.8", "parrafo": "3"})
+        self.assertEqual((r.status_code, r.json()), (200, {"desde": 75, "parrafo": 3}))
+        enlace.refresh_from_db()
+        self.assertEqual((enlace.video_desde, enlace.parrafo), (75, 3))
+        # Lo que no es un punto no se guarda.
+        for malo in ({"desde": "-1", "parrafo": "0"}, {"desde": "ya", "parrafo": "0"}, {"desde": "1", "parrafo": "99999"}):
+            self.assertEqual(self.client.post(url, malo).status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        # Una alumna y quien no ha entrado: 403 o a iniciar sesión, y nada cambia.
+        self.client.force_login(self.alumna)
+        self.assertEqual(self.client.post(url, {"desde": "1", "parrafo": "1"}).status_code, 403)
+        self.client.logout()
+        self.assertIn(self.client.post(url, {"desde": "1", "parrafo": "1"}).status_code, (302, 403))
+        enlace.refresh_from_db()
+        self.assertEqual((enlace.video_desde, enlace.parrafo), (75, 3))
+        # La alumna ve el punto, pero no dónde guardarlo.
+        (capa,) = _datos_de(self._visor(cancion, enlace.pk, self.alumna), "data-capa")
+        self.assertEqual(capa["desde"], 75)
+        self.assertNotIn("guardar", capa)
+        # Vacío, se quita el punto.
+        self.client.force_login(self.profe)
+        self.assertEqual(self.client.post(url, {}).json(), {"desde": None, "parrafo": None})
+
+    def test_volver_a_enlazar_no_borra_el_punto(self):
+        ficha, cancion, enlace = self._enlazado()
+        PatronDeCancion.objects.filter(pk=enlace.pk).update(video_desde=40, parrafo=2)
+        self._enlazar(ficha, ficha.content[0].id, cancion, seccion="Estribillo")
+        enlace.refresh_from_db()
+        self.assertEqual((enlace.seccion, enlace.video_desde, enlace.parrafo), ("Estribillo", 40, 2))
+
     def test_la_cancion_de_meta_de_una_ficha_es_una_sola(self):
         ficha = self._ficha(("patron_piano", PIANO), ("patron_rasgueo", RASGUEO))
         a, b = self._cancion("A"), self._cancion("B")

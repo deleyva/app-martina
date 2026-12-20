@@ -177,6 +177,14 @@ def canciones_del_ejercicio(ficha, bloque_id):
 
 
 @register.simple_tag
+def ver_la_cancion(enlace):
+    """Dónde abre «▶ Ver» la canción de un enlace, encima del patrón (fase 153)."""
+    from musica.enlaces import url_de_la_cancion
+
+    return url_de_la_cancion(enlace) or ""
+
+
+@register.simple_tag
 def canciones_enlazables():
     """[(pk, título)] de las canciones publicadas: las que tienen letra con acordes."""
     from musica.models import RecursoPage

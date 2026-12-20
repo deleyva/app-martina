@@ -13,6 +13,9 @@ primero y marcada. Con `puede_editar`, se enlazan y se quitan aquí mismo.
         {% for enlace in enlaces %}
         <li>
             {% if enlace.es_meta %}<span class="fa-meta" title="La canción de meta: la que se monta entera">★</span>{% endif %}
+            {% ver_la_cancion enlace as ver %}
+            {% if ver %}<button type="button" class="btn btn-sm btn-primary fa-ver-cancion" data-ver-cancion="{{ ver }}" data-titulo="{{ enlace.cancion.title }}"
+                    title="La letra y el vídeo de la canción, aquí mismo">▶ Ver</button>{% endif %}
             <a href="{% pageurl enlace.cancion %}#para-tocarla">{{ enlace.cancion.title }}</a>{% if enlace.seccion %} <span class="fa-seccion">· {{ enlace.seccion }}</span>{% endif %}
             {% if puede_editar and modo != "clase" %}
             <button type="button" class="btn btn-ghost btn-xs" title="Quitar esta canción del patrón"

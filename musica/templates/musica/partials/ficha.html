@@ -278,6 +278,18 @@ a.fa-estilo { text-decoration: underline; }
 .fa-enlazar summary { cursor: pointer; font-size: .9rem; opacity: .85; }
 .fa-enlazar form { margin-top: .5rem; }
 .fa-clase .fa-canciones { font-size: 1.15rem; }
+/* Fase 153: la canción, encima del patrón. La capa cuelga de <body> y tapa
+   también los botones flotantes de la clase, como la de «🎸 Patrones». */
+.fa-canciones li { display: inline-flex; align-items: center; gap: .4rem; }
+.fa-ver-cancion { flex: 0 0 auto; border: 0; border-radius: .5rem; padding: 0 .7rem; background: #1d4ed8; color: #fff; font: inherit; font-weight: 600; line-height: 1.5; cursor: pointer; min-height: 0; height: auto; }
+.fa-ver-cancion:hover { background: #1e40af; }
+.fa-capa-cancion { position: fixed; inset: 0; z-index: 30000; background: #fff; }
+.fa-capa-cancion iframe { display: block; width: 100%; height: 100%; border: 0; }
+.fa-capa-cancion-cerrar { position: absolute; top: 8px; right: 12px; z-index: 1; width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: rgba(17,17,17,.85); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+.fa-capa-cancion-cerrar:hover { background: #111; }
+.fa-capa-cancion-cerrar:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+@media print { .fa-capa-cancion { display: none !important; } }
 /* Fase 134: la partitura. alphaTab pinta en negro: sobre blanco se lee con los dos temas. */
 .fa-pt-lienzo { overflow-x: auto; margin-top: .5rem; min-height: 4rem; }
 .fa-pt-rota .fa-pt-lienzo { display: none; }
@@ -288,6 +300,76 @@ a.fa-estilo { text-decoration: underline; }
 .fa-patron.fa-partitura :is(.input, .select, textarea) { background: #fff; color: #000; border-color: #9ca3af; }
 </style>
 <script>
+// Fase 153: «▶ Ver» abre la canción encima del patrón, en una capa con el
+// visor de letra dentro de un marco (letra, videoclip, práctica y resumen).
+// Se instala una sola vez aunque haya varias fichas, y escucha en `document`
+// porque la clase cambia el HTML de cada elemento sin avisar.
+(function () {
+    if (window.__capaCancion) return;
+    var capa = null;
+    var volverA = null;
+    function cerrar() {
+        if (!capa) return;
+        // Se quita entera, con su marco: así deja de sonar de verdad.
+        capa.remove();
+        capa = null;
+        if (volverA && volverA.isConnected) volverA.focus();
+        volverA = null;
+    }
+    function abrir(boton) {
+        if (capa) return;
+        // Lo que esté sonando en la tarjeta se para: va a sonar la canción.
+        document.querySelectorAll('[data-pr-parar], [data-pp-parar], [data-pt-parar]').forEach(function (b) {
+            if (!b.hidden) b.click();
+        });
+        volverA = boton;
+        capa = document.createElement('div');
+        capa.className = 'fa-capa-cancion';
+        capa.setAttribute('role', 'dialog');
+        capa.setAttribute('aria-modal', 'true');
+        capa.setAttribute('aria-label', boton.getAttribute('data-titulo') || 'La canción');
+        var marco = document.createElement('iframe');
+        marco.src = boton.getAttribute('data-ver-cancion');
+        marco.title = boton.getAttribute('data-titulo') || 'La canción';
+        marco.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        marco.allowFullscreen = true;
+        // Las teclas son del visor de dentro (tono, tamaño, desplazar…).
+        marco.addEventListener('load', function () { try { marco.contentWindow.focus(); } catch (e) { /* otro origen */ } });
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'fa-capa-cancion-cerrar';
+        x.setAttribute('aria-label', 'Cerrar la canción y volver al patrón');
+        x.title = 'Cerrar (Esc)';
+        x.textContent = '✕';
+        x.addEventListener('click', cerrar);
+        capa.appendChild(marco);
+        capa.appendChild(x);
+        // La clase cambia de elemento con un toque en los lados y lo escucha
+        // en `document`: los toques de la capa no llegan allí.
+        capa.addEventListener('click', function (e) { e.stopPropagation(); });
+        document.body.appendChild(capa);
+        x.focus();
+    }
+    document.addEventListener('click', function (e) {
+        var boton = e.target.closest && e.target.closest('[data-ver-cancion]');
+        if (!boton) return;
+        e.preventDefault();
+        e.stopPropagation();
+        abrir(boton);
+    }, true);
+    // Con la capa delante, el teclado es suyo: Escape la cierra y ninguna otra
+    // tecla llega a la clase de detrás (flechas, T, S, espacio…).
+    window.addEventListener('keydown', function (e) {
+        if (!capa) return;
+        e.stopImmediatePropagation();
+        if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+    }, true);
+    // Escape dentro del marco lo ve el visor, que avisa (`viewer.html`).
+    window.addEventListener('message', function (e) {
+        if (e.origin === location.origin && e.data === 'capa-cancion:cerrar') cerrar();
+    });
+    window.__capaCancion = { cerrar: cerrar };
+})();
 (function () {
     var raiz = document.getElementById('ficha-{{ ficha.pk }}{% if solo %}-{{ solo }}{% endif %}');
     if (!raiz) return;

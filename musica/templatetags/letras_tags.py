@@ -54,6 +54,21 @@ def patrones_del_visor(context, page):
     return json.dumps(lista, ensure_ascii=False) if lista else ""
 
 
+@register.simple_tag(takes_context=True)
+def punto_de_la_capa(context, page):
+    """`{% punto_de_la_capa page as capa %}`: el visor abierto desde un patrón (fase 153).
+
+    JSON con el punto guardado en el enlace de `?enlace=`, o vacío si el visor
+    no se ha abierto desde la tarjeta de un patrón.
+    """
+    import json
+
+    from musica.enlaces import punto_de_la_capa as punto
+
+    datos = punto(page, context.get("request"))
+    return json.dumps(datos, ensure_ascii=False) if datos else ""
+
+
 @register.filter
 def editable_por(page, user):
     """`{% if page|editable_por:request.user %}`: el permiso de Wagtail."""

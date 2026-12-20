@@ -147,6 +147,75 @@ def enlazar_patron(request, page_id):
     return redirect((cancion.get_url(request) or "/") + "#para-tocarla")
 
 
+def url_de_la_cancion(enlace):
+    """Dónde abre «▶ Ver» la canción de un enlace (fase 153), o `None` sin letra.
+
+    Es el visor de letra a pantalla completa, que ya trae el videoclip, la
+    práctica y el resumen; `?enlace=` le dice desde qué patrón se abre.
+    """
+    from django.contrib.contenttypes.models import ContentType
+    from django.urls import reverse
+
+    letra = enlace.cancion.obtener_letra_con_acordes()
+    if letra is None:
+        return None
+    tipo = ContentType.objects.get_for_model(letra)
+    return reverse("my_library:view_content_object", args=[tipo.pk, letra.pk]) + f"?enlace={enlace.pk}"
+
+
+def punto_de_la_capa(cancion, request):
+    """Lo que el visor de letra necesita cuando se abre desde un patrón (fase 153).
+
+    `None` si no se abre así, o si el `?enlace=` es de otra canción: el punto
+    de un enlace no vale para otra. `guardar` solo va para quien edita la ficha.
+    """
+    from django.urls import reverse
+
+    if request is None or cancion is None or cancion.pk is None:
+        return None
+    try:
+        pk = int(request.GET.get("enlace") or 0)
+    except ValueError:
+        return None
+    enlace = PatronDeCancion.objects.select_related("ejercicio__ficha").filter(pk=pk, cancion_id=cancion.pk).first()
+    if enlace is None:
+        return None
+    punto = {"desde": enlace.video_desde, "parrafo": enlace.parrafo, "seccion": enlace.seccion}
+    if _puede_editar(enlace.ejercicio.ficha, request.user):
+        punto["guardar"] = reverse("musica:guardar_punto", args=[enlace.pk])
+    return punto
+
+
+def _entero(valor, maximo):
+    """Un entero entre 0 y `maximo`, o `None` si viene vacío. `ValueError` si no es un número."""
+    if valor in (None, ""):
+        return None
+    numero = int(float(valor))
+    if not 0 <= numero <= maximo:
+        raise ValueError(valor)
+    return numero
+
+
+@require_POST
+def guardar_punto(request, pk):
+    """«📌 Empezar aquí»: el segundo del vídeo y el párrafo de la letra (fase 153).
+
+    Lo guarda quien puede editar la ficha del patrón. Vacíos, se quita el punto.
+    """
+    from django.http import JsonResponse
+
+    enlace = get_object_or_404(PatronDeCancion.objects.select_related("ejercicio__ficha"), pk=pk)
+    if not _puede_editar(enlace.ejercicio.ficha, request.user):
+        return HttpResponseForbidden("No puedes editar esta ficha.")
+    try:
+        enlace.video_desde = _entero(request.POST.get("desde"), 6 * 3600)
+        enlace.parrafo = _entero(request.POST.get("parrafo"), 2000)
+    except ValueError:
+        return HttpResponseBadRequest("Eso no es un punto de la canción.")
+    enlace.save(update_fields=["video_desde", "parrafo"])
+    return JsonResponse({"desde": enlace.video_desde, "parrafo": enlace.parrafo})
+
+
 @require_POST
 def quitar_enlace(request, pk):
     enlace = get_object_or_404(PatronDeCancion.objects.select_related("cancion", "ejercicio__ficha"), pk=pk)

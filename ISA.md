@@ -8475,3 +8475,44 @@ Ningún grupo mirado (3-EG-BIL, 1-G-BIL, 3-FH) tiene plan de la 2ª evaluación:
 - **2026-12-19, estado al cortar la sesión (límite de uso):** código, migración `clases.0036` (aplicada solo en local) y 23 tests nuevos en `clases/test_recortes_para_estudiar.py`, todos en verde; `my_library`, `clases` y `musica`: 1003 passed, 0 failed. Con eso quedan respaldados por tests C1077, C1078, C1079, C1080 y C1082, **sin marcar todavía**. **C1081 sin comprobar:** falta reiniciar Django en local y recorrer la página en Chrome (miniaturas, vistazo, flechas, espacio, recarga). Sin commit, sin subir, sin desplegar. `output.css` recompilado en local.
 - **2026-12-19, más tarde:** comprobado en Chrome (C1081) y commit local. Pendiente: subir y desplegar con el visto bueno de Jesús; el despliegue aplica `clases.0036`. En producción faltará mirar las miniaturas con el PDF real y desde la tableta.
 - **2026-12-20, desplegada con el «sí, despliega» de Jesús:** `3674055` en producción, `Applying clases.0036_para_estudiar... OK`. En Chrome con su sesión: 73 recortes con interruptor, «73 de 73», el ámbito «1-G-BIL», el vistazo abre y pasa con la flecha, sin errores de consola. Las miniaturas tardan: a los 6 s no había ninguna y unos segundos después estaban las 7 visibles (el servidor corta el PDF restringido una vez por recorte). No se ha tocado ningún interruptor en producción para no escribir en su biblioteca ni en el grupo; lo prueba él, también desde la tableta.
+
+## Fase 153 — La canción, encima del patrón: letra y vídeo desde la parte que se está tocando (2026-12-20) · CONSTRUIDA Y PROBADA EN LOCAL, COMMIT LOCAL; SIN PUSH NI DESPLIEGUE (lleva la migración `musica.0024_fase_153`); FALTA EL «DESPLIEGA» DE JESÚS
+
+**Goal (literal de Jesús, 2026-12-20):** «Me gustaría que estas tarjetas, como por ejemplo las de ukelele por progresiones o piano por progresiones, tuvieran el enlace o los vídeos a la canción con la que enlaza, y se pudiera verla dentro también. Quiero que, al añadir esa tarjeta en las clases, pueda verlo todo de golpe: video, letras, el video, y que pueda ser desde la parte en la que voy con esos acordes. En clase, quiero poder poner la canción sin tener que salirme de esa pantalla.»
+
+**Contexto.** Es el sentido contrario de la fase 137. Allí, desde la letra se abren los patrones; aquí, desde el patrón se abre la canción. Hoy la tarjeta enseña «Canciones» con un enlace al artículo, que saca de la clase. La letra, el videoclip (fase 85), la práctica y el resumen ya viven juntos en el visor de letra.
+
+**Decisiones (mías):**
+- **No hay un visor nuevo.** Cada canción de la tarjeta lleva un botón «▶ Ver» que abre, en una capa a pantalla completa encima de la tarjeta, el visor de letra de siempre dentro de un marco (`my_library:view_content_object` con `?enlace=<pk>`). Se sale con ✕ o Escape y se vuelve a la tarjeta.
+- **Al abrirse así, el visor ya trae el videoclip puesto**, en grande y sin sonar: lo arranca Jesús. La letra, al lado.
+- **«Desde la parte en la que voy» es un punto guardado en el enlace**: el segundo del vídeo y el párrafo de la letra (`PatronDeCancion.video_desde` y `parrafo`). Se guarda desde la propia capa con «📌 Empezar aquí», que lee por dónde va el vídeo y qué párrafo está arriba; no hay que teclear minutos. Solo lo ve quien puede editar la ficha. Sin punto guardado, la letra va a la sección cuyo nombre coincida con la del enlace («Estribillo») y el vídeo empieza por el principio.
+- El punto es del enlace (patrón + canción), no de la canción: el mismo estribillo puede empezar distinto para otro patrón.
+
+### Claims
+
+- [x] **C1083** — En la tarjeta de un patrón, cada canción enlazada lleva «▶ Ver», también en la clase y en el visor de estudio; el enlace al artículo sigue. *Falsador: pytest sobre el HTML en `modo="clase"` y `"pagina"`.* **Cerrado:** `test_ver_la_cancion_sale_en_la_tarjeta_tambien_en_clase`; visto en Chrome en la ficha, en la pantalla completa del ejercicio y en la clase.
+- [x] **C1084** — «▶ Ver» abre encima de la tarjeta la letra con acordes y el videoclip a la vez, sin cambiar de página; ✕ y Escape vuelven a la tarjeta, y al cerrar no sigue sonando nada. *Falsador: Chrome en local, en la clase: la ruta no cambia y la capa desaparece con su marco.* **Cerrado:** en una clase temporal local (`/clases/sessions/228/present/`), «▶ Ver» abre la letra de Hollywood Swinging con el videoclip puesto y sin `autoplay`; ✕ y Escape (pulsado dentro del marco) la cierran, la ruta no cambia y no queda ningún `iframe` en la página. Capturas vistas.
+- [x] **C1085** — Con la capa abierta, las teclas y los toques no mueven la clase de detrás. *Falsador: Chrome: flechas, T, S y espacio no cambian de elemento.* **Cerrado:** con la capa abierta, →, T, S y un clic en el borde derecho: la tarjeta sigue siendo la misma.
+- [x] **C1086** — Quien puede editar la ficha guarda el punto con «📌 Empezar aquí» (segundo del vídeo y párrafo); al volver a abrir, el vídeo está en ese segundo y la letra en ese párrafo. Una alumna no ve el botón y su POST da 403. *Falsador: pytest (permiso y dato) + Chrome (el marco de YouTube lleva `start=` y el párrafo está arriba).* **Cerrado:** `test_guardar_el_punto_es_de_quien_edita_la_ficha`; en Chrome, con el vídeo llevado al segundo 42 y la letra en el párrafo 4, el botón dice «Guardado: vídeo en 0:45»; al reabrir, el marco de YouTube lleva `start=45` y el párrafo 4 queda arriba (a 64 px).
+- [x] **C1087** — Sin punto guardado, la letra se abre en la sección que nombra el enlace si existe en la letra; si no, arriba. *Falsador: Chrome con Hollywood Swinging («Estribillo»).* **Cerrado:** Hollywood Swinging («Estribillo») se abre con «Estribillo» arriba; We Will Rock You («Toda la canción», que no es una sección de la letra) se abre por el principio.
+- [x] **C1088** — El punto de un enlace no vale para otra canción: `?enlace=` de otra canción se ignora. *Falsador: pytest.* **Cerrado:** `test_el_punto_de_un_enlace_no_vale_para_otra_cancion`; y en Chrome, la letra de otra canción con `?enlace=4` se abre sin vídeo puesto ni botón.
+- [x] **C1089** — La migración añade dos columnas que admiten nulo a `PatronDeCancion` y nada más; `makemigrations --check` limpio. *Falsador: el fichero + el comando.* **Cerrado:** `0024_fase_153` son dos `AddField` con `null=True`; `makemigrations --check`: «No changes detected».
+- [x] **C1090** — Las suites no empeoran. *Falsador: pytest `musica my_library clases` y `bun test`.* **Cerrado:** `pytest musica my_library clases`: 1008 passed. `bun test` no se ha corrido: no cambia ningún fichero de `static/js/src`.
+
+### Anti-claims
+
+- **Anti-A** — El visor de letra, abierto como siempre (clase, estudio, pantalla completa), no cambia: sin `?enlace=`, ni vídeo abierto solo ni botón nuevo.
+- **Anti-B** — La capa no es una puerta de atrás: no enseña una canción que quien mira no puede ver (lo decide la vista que ya había).
+- **Anti-C** — Ni push ni despliegue hasta que Jesús lo diga.
+
+### Fuera de alcance
+
+- Sincronizar la letra con el vídeo mientras suena.
+- Ver el patrón y la canción a la vez en la misma pantalla (la capa tapa la tarjeta; el visor ya tiene «🎸 Patrones» para lo contrario).
+- Guardar el punto por la API de fichas.
+
+### Log
+- 2026-12-20 · **Antes de abrir:** `git fetch`; rama un commit por delante de `origin/main` (`3577ab1`, la nota de despliegue de la 152), árbol limpio.
+- 2026-12-20 · **Refutado y aprendido:** la primera prueba del «📌» guardó 0:00 y parecía que YouTube no contaba por dónde iba. Era la prueba: las órdenes al reproductor salían de la página de fuera y YouTube solo atiende a la que lo incrusta. Lanzadas desde dentro del marco, cuenta (`infoDelivery` con `currentTime`). El visor escucha con `enablejsapi=1` y un mensaje `listening`, sin cargar la API de YouTube.
+- 2026-12-20 · **Lo que no se ha probado:** un iPad, y el «📌» con el vídeo arrancado a mano con sonido (se probó en silencio, por órdenes al reproductor). El punto guarda el número de párrafo: si se edita la letra y cambian los párrafos de delante, hay que volver a pulsarlo. La pantalla completa de un ejercicio suelto (`/my-library/view-content/…`) pinta la tarjeta en negro sobre negro; ya estaba así y no se ha tocado.
+- 2026-12-20 · **Datos de prueba:** clase temporal 228 creada y borrada en local; el punto de prueba del enlace 4, quitado.

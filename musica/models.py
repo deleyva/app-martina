@@ -3025,6 +3025,14 @@ class PatronDeCancion(models.Model):
         "Canción de meta", default=False, help_text="La que el capítulo monta entera."
     )
     orden = models.PositiveSmallIntegerField(default=0)
+    # Fase 153: por dónde se abre la canción desde la tarjeta del patrón. Se
+    # guarda desde la propia capa («📌 Empezar aquí»), no se teclea.
+    video_desde = models.PositiveIntegerField(
+        "El vídeo empieza en (segundos)", null=True, blank=True
+    )
+    parrafo = models.PositiveSmallIntegerField(
+        "Párrafo de la letra", null=True, blank=True, help_text="Empezando por 0."
+    )
 
     class Meta:
         verbose_name = "Patrón de una canción"
